@@ -690,6 +690,55 @@ func TestUpdate_KeyMsg_l_ShowsDetail(t *testing.T) {
 	}
 }
 
+// TestUpdate_KeyMsg_Backspace_DeletesChar 测试 Backspace 删除字符
+func TestUpdate_KeyMsg_Backspace_DeletesChar(t *testing.T) {
+	styles.SetTheme("light")
+	model := NewModel()
+	model.searchFocus = true
+	model.searchInput = "test"
+
+	msg := tea.KeyMsg{Type: tea.KeyBackspace}
+	newModel, _ := model.Update(msg)
+
+	newModelTyped := newModel.(Model)
+	if newModelTyped.searchInput != "tes" {
+		t.Errorf("expected searchInput to be 'tes', got '%s'", newModelTyped.searchInput)
+	}
+}
+
+// TestUpdate_KeyMsg_Backspace_DoesNothingWhenEmpty 测试空输入时 Backspace 不操作
+func TestUpdate_KeyMsg_Backspace_DoesNothingWhenEmpty(t *testing.T) {
+	styles.SetTheme("light")
+	model := NewModel()
+	model.searchFocus = true
+	model.searchInput = ""
+
+	msg := tea.KeyMsg{Type: tea.KeyBackspace}
+	newModel, _ := model.Update(msg)
+
+	newModelTyped := newModel.(Model)
+	if newModelTyped.searchInput != "" {
+		t.Errorf("expected empty searchInput, got '%s'", newModelTyped.searchInput)
+	}
+}
+
+// TestUpdate_KeyMsg_Backspace_OnlyInSearchMode 测试非搜索模式下 Backspace 不生效
+func TestUpdate_KeyMsg_Backspace_OnlyInSearchMode(t *testing.T) {
+	styles.SetTheme("light")
+	model := NewModel()
+	model.searchFocus = false
+	model.searchInput = "test"
+
+	msg := tea.KeyMsg{Type: tea.KeyBackspace}
+	newModel, _ := model.Update(msg)
+
+	newModelTyped := newModel.(Model)
+	// 非搜索模式下，Backspace 不应该删除字符
+	if newModelTyped.searchInput != "test" {
+		t.Errorf("expected searchInput to remain 'test', got '%s'", newModelTyped.searchInput)
+	}
+}
+
 // TestView_ContainsThemeToggleHint 测试视图包含主题切换提示
 func TestView_ContainsThemeToggleHint(t *testing.T) {
 	styles.SetTheme("light")

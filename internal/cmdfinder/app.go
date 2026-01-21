@@ -316,6 +316,13 @@ func (m Model) handleListViewKeys(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		}
 		return m, tea.Quit
 
+	case tea.KeyBackspace:
+		if m.searchFocus && len(m.searchInput) > 0 {
+			m.searchInput = m.searchInput[:len(m.searchInput)-1]
+			m.applyFilter()
+			return m, nil
+		}
+
 	case tea.KeyCtrlU:
 		if m.searchFocus {
 			m.searchInput = ""
