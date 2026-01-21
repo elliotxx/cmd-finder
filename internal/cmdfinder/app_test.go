@@ -2,13 +2,37 @@ package cmdfinder
 
 import (
 	"fmt"
+	"os"
 	"testing"
 	"time"
 
 	tea "github.com/charmbracelet/bubbletea"
+	"github.com/yym/cmdfinder/internal/cache"
 	"github.com/yym/cmdfinder/internal/scanner"
 	"github.com/yym/cmdfinder/internal/styles"
 )
+
+// 测试前设置临时缓存目录
+func TestMain(m *testing.M) {
+	// 创建临时目录用于测试
+	tmpDir, err := os.MkdirTemp("", "cmdfinder-test-*")
+	if err != nil {
+		fmt.Printf("创建临时目录失败: %v\n", err)
+		os.Exit(1)
+	}
+	defer os.RemoveAll(tmpDir)
+
+	// 设置测试缓存目录
+	cache.SetTestCacheDir(tmpDir)
+
+	// 运行测试
+	code := m.Run()
+
+	// 清理
+	cache.ResetTestCacheDir()
+
+	os.Exit(code)
+}
 
 // TestNewModel_InitialState 测试新模型的初始状态
 func TestNewModel_InitialState(t *testing.T) {
@@ -42,16 +66,21 @@ func TestNewModel_InitialState(t *testing.T) {
 		t.Errorf("expected empty search input, got '%s'", model.searchInput)
 	}
 
-	if model.searchFocus {
-		t.Error("expected search focus to be false")
-	}
-
 	if len(model.commands) != 0 {
 		t.Errorf("expected empty commands, got %d", len(model.commands))
 	}
 
 	if len(model.filtered) != 0 {
 		t.Errorf("expected empty filtered, got %d", len(model.filtered))
+	}
+}
+
+// TestNewModel_SearchFocusIsTrueByDefault 测试新模型默认搜索聚焦
+func TestNewModel_SearchFocusIsTrueByDefault(t *testing.T) {
+	model := NewModel()
+
+	if !model.searchFocus {
+		t.Error("expected search focus to be true by default")
 	}
 }
 
@@ -114,7 +143,10 @@ func TestUpdate_KeyMsg_CtrlC_ReturnsQuitCmd(t *testing.T) {
 
 // TestUpdate_KeyMsg_q_ReturnsQuitCmd 测试 q 键返回退出命令
 func TestUpdate_KeyMsg_q_ReturnsQuitCmd(t *testing.T) {
+	styles.SetTheme("light")
 	model := NewModel()
+	// 导航模式下 q 键才退出应用（搜索模式下 q 会被添加到搜索框）
+	model.searchFocus = false
 
 	msg := tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'q'}}
 	newModel, cmd := model.Update(msg)
@@ -130,7 +162,10 @@ func TestUpdate_KeyMsg_q_ReturnsQuitCmd(t *testing.T) {
 
 // TestUpdate_KeyMsg_j_IncrementsCursor 测试 j 键递增光标
 func TestUpdate_KeyMsg_j_IncrementsCursor(t *testing.T) {
+	styles.SetTheme("light")
 	model := NewModel()
+	// 导航模式下 j 键才移动光标（搜索模式下 j 会被添加到搜索框）
+	model.searchFocus = false
 	// 添加一些命令
 	model.commands = []scanner.CommandInfo{
 		{Name: "test1", Path: "/bin/test1", Type: "executable"},
@@ -181,7 +216,10 @@ func TestUpdate_KeyMsg_Slash_SetsSearchFocus(t *testing.T) {
 
 // TestUpdate_KeyMsg_r_SetsScanningFlag 测试 r 键设置扫描标志
 func TestUpdate_KeyMsg_r_SetsScanningFlag(t *testing.T) {
+	styles.SetTheme("light")
 	model := NewModel()
+	// 导航模式下 r 键才触发刷新（搜索模式下 r 会被添加到搜索框）
+	model.searchFocus = false
 
 	msg := tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'r'}}
 	newModel, _ := model.Update(msg)
@@ -194,7 +232,10 @@ func TestUpdate_KeyMsg_r_SetsScanningFlag(t *testing.T) {
 
 // TestUpdate_KeyMsg_Question_SwitchesToHelpView 测试 ? 键切换到帮助视图
 func TestUpdate_KeyMsg_Question_SwitchesToHelpView(t *testing.T) {
+	styles.SetTheme("light")
 	model := NewModel()
+	// 导航模式下 ? 键才显示帮助（搜索模式下 ? 会被添加到搜索框）
+	model.searchFocus = false
 
 	msg := tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'?'}}
 	newModel, _ := model.Update(msg)
@@ -207,7 +248,10 @@ func TestUpdate_KeyMsg_Question_SwitchesToHelpView(t *testing.T) {
 
 // TestUpdate_KeyMsg_1_SetsFilterToAll 测试 1 键设置过滤器为全部
 func TestUpdate_KeyMsg_1_SetsFilterToAll(t *testing.T) {
+	styles.SetTheme("light")
 	model := NewModel()
+	// 导航模式下 1 键才切换过滤（搜索模式下 1 会被添加到搜索框）
+	model.searchFocus = false
 	model.currentFilter = FilterBuiltin
 
 	msg := tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'1'}}
@@ -225,7 +269,10 @@ func TestUpdate_KeyMsg_1_SetsFilterToAll(t *testing.T) {
 
 // TestUpdate_KeyMsg_2_SetsFilterToExternal 测试 2 键设置过滤器为外部
 func TestUpdate_KeyMsg_2_SetsFilterToExternal(t *testing.T) {
+	styles.SetTheme("light")
 	model := NewModel()
+	// 导航模式下 2 键才切换过滤（搜索模式下 2 会被添加到搜索框）
+	model.searchFocus = false
 
 	msg := tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'2'}}
 	newModel, _ := model.Update(msg)
@@ -238,7 +285,10 @@ func TestUpdate_KeyMsg_2_SetsFilterToExternal(t *testing.T) {
 
 // TestUpdate_KeyMsg_3_SetsFilterToBuiltin 测试 3 键设置过滤器为内置
 func TestUpdate_KeyMsg_3_SetsFilterToBuiltin(t *testing.T) {
+	styles.SetTheme("light")
 	model := NewModel()
+	// 导航模式下 3 键才切换过滤（搜索模式下 3 会被添加到搜索框）
+	model.searchFocus = false
 
 	msg := tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'3'}}
 	newModel, _ := model.Update(msg)
@@ -675,7 +725,10 @@ func TestUpdate_KeyMsg_Esc_ReturnsToList(t *testing.T) {
 
 // TestUpdate_KeyMsg_l_ShowsDetail 测试 l 键显示详情
 func TestUpdate_KeyMsg_l_ShowsDetail(t *testing.T) {
+	styles.SetTheme("light")
 	model := NewModel()
+	// 导航模式下 l 键才显示详情（搜索模式下 l 会被添加到搜索框）
+	model.searchFocus = false
 	model.commands = []scanner.CommandInfo{
 		{Name: "test1", Path: "/bin/test1", Type: "executable"},
 	}
@@ -774,4 +827,166 @@ func contains(s, substr string) bool {
 		}
 	}
 	return false
+}
+
+// TestUpdate_KeyMsg_Esc_ExitsSearchMode 测试 ESC 键退出搜索模式（不退出应用）
+func TestUpdate_KeyMsg_Esc_ExitsSearchMode(t *testing.T) {
+	styles.SetTheme("light")
+	model := NewModel()
+	model.searchFocus = true
+	model.searchInput = "test"
+
+	msg := tea.KeyMsg{Type: tea.KeyEsc}
+	newModel, _ := model.Update(msg)
+
+	newModelTyped := newModel.(Model)
+	if newModelTyped.searchFocus {
+		t.Error("expected search focus to be false after ESC")
+	}
+
+	// ESC 退出搜索模式后应该保持在列表视图，不退出应用
+	if newModelTyped.currentView != ViewListView {
+		t.Errorf("expected view to remain ListView, got %d", newModelTyped.currentView)
+	}
+
+	// ESC 不应该清除搜索框内容
+	if newModelTyped.searchInput != "test" {
+		t.Errorf("expected searchInput to remain 'test', got '%s'", newModelTyped.searchInput)
+	}
+}
+
+// TestUpdate_KeyMsg_Esc_InNavMode_QuitsApp 测试 ESC 在导航模式下退出应用
+func TestUpdate_KeyMsg_Esc_InNavMode_QuitsApp(t *testing.T) {
+	styles.SetTheme("light")
+	model := NewModel()
+	model.searchFocus = false // 导航模式
+
+	msg := tea.KeyMsg{Type: tea.KeyEsc}
+	newModel, cmd := model.Update(msg)
+
+	// 导航模式下 ESC 应该返回退出命令
+	if cmd == nil {
+		t.Error("expected quit command in navigation mode")
+	}
+
+	newModelTyped := newModel.(Model)
+	if newModelTyped.currentView != ViewListView {
+		t.Errorf("expected view to remain ListView, got %d", newModelTyped.currentView)
+	}
+}
+
+// TestUpdate_KeyMsg_Slash_ReentersSearch 测试 / 键重新进入搜索模式
+func TestUpdate_KeyMsg_Slash_ReentersSearch(t *testing.T) {
+	styles.SetTheme("light")
+	model := NewModel()
+	model.searchFocus = false // 导航模式
+	model.searchInput = "test"
+
+	msg := tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'/'}}
+	newModel, _ := model.Update(msg)
+
+	newModelTyped := newModel.(Model)
+	if !newModelTyped.searchFocus {
+		t.Error("expected search focus to be true after /")
+	}
+
+	// 重新进入搜索后，搜索框内容应该保留
+	if newModelTyped.searchInput != "test" {
+		t.Errorf("expected searchInput to remain 'test', got '%s'", newModelTyped.searchInput)
+	}
+}
+
+// TestUpdate_KeyMsg_Tab_CyclesFilter 测试 Tab 键循环切换过滤器
+func TestUpdate_KeyMsg_Tab_CyclesFilter(t *testing.T) {
+	styles.SetTheme("light")
+	model := NewModel()
+
+	// 初始状态应该是 FilterAll
+	if model.currentFilter != FilterAll {
+		t.Errorf("expected initial filter to be FilterAll, got %d", model.currentFilter)
+	}
+
+	// Tab: All -> External
+	msg := tea.KeyMsg{Type: tea.KeyTab}
+	newModel, _ := model.Update(msg)
+	newModelTyped := newModel.(Model)
+	if newModelTyped.currentFilter != FilterExternal {
+		t.Errorf("expected filter to be External after first Tab, got %d", newModelTyped.currentFilter)
+	}
+
+	// Tab: External -> Builtin
+	newModel2, _ := newModelTyped.Update(msg)
+	newModel2Typed := newModel2.(Model)
+	if newModel2Typed.currentFilter != FilterBuiltin {
+		t.Errorf("expected filter to be Builtin after second Tab, got %d", newModel2Typed.currentFilter)
+	}
+
+	// Tab: Builtin -> All
+	newModel3, _ := newModel2Typed.Update(msg)
+	newModel3Typed := newModel3.(Model)
+	if newModel3Typed.currentFilter != FilterAll {
+		t.Errorf("expected filter to be All after third Tab, got %d", newModel3Typed.currentFilter)
+	}
+}
+
+// TestUpdate_KeyMsg_Tab_ResetsCursor 测试 Tab 切换时重置光标
+func TestUpdate_KeyMsg_Tab_ResetsCursor(t *testing.T) {
+	styles.SetTheme("light")
+	model := NewModel()
+	model.commands = []scanner.CommandInfo{
+		{Name: "test1", Path: "/bin/test1", Type: "executable"},
+		{Name: "test2", Path: "/bin/test2", Type: "executable"},
+	}
+	model.filtered = model.commands
+	model.cursor = 1 // 设置光标位置
+
+	msg := tea.KeyMsg{Type: tea.KeyTab}
+	newModel, _ := model.Update(msg)
+
+	newModelTyped := newModel.(Model)
+	// Tab 切换后光标应该重置为 0
+	if newModelTyped.cursor != 0 {
+		t.Errorf("expected cursor to reset to 0 after Tab, got %d", newModelTyped.cursor)
+	}
+}
+
+// TestHelpView_ContainsNewShortcuts 测试帮助视图包含新的快捷键说明
+func TestHelpView_ContainsNewShortcuts(t *testing.T) {
+	styles.SetTheme("light")
+	model := NewModel()
+	model.currentView = ViewHelpView
+
+	view := model.renderHelpView()
+
+	// 检查 ESC 说明
+	if !contains(view, "ESC") && !contains(view, "退出搜索") {
+		t.Error("expected help view to contain ESC/exit search hint")
+	}
+
+	// 检查 Tab 说明
+	if !contains(view, "Tab") && !contains(view, "切换标签") {
+		t.Error("expected help view to contain Tab/switch tab hint")
+	}
+
+	// 检查 1/2/3 备用键说明
+	if !contains(view, "1") || !contains(view, "2") || !contains(view, "3") {
+		t.Error("expected help view to contain 1/2/3 filter shortcuts")
+	}
+}
+
+// TestView_SearchFocusedShowsActiveStyle 测试搜索聚焦时显示活动样式
+func TestView_SearchFocusedShowsActiveStyle(t *testing.T) {
+	styles.SetTheme("light")
+	model := NewModel()
+	// 默认 searchFocus = true
+	model.searchInput = "test"
+	model.commands = []scanner.CommandInfo{
+		{Name: "test1", Path: "/bin/test1", Type: "executable"},
+	}
+	model.filtered = model.commands
+
+	view := model.renderListView()
+	if !contains(view, "test") {
+		t.Error("expected view to contain search input")
+	}
 }

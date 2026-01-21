@@ -17,6 +17,21 @@ const (
 	maxCacheAge   = 24 * time.Hour // 缓存最大有效期
 )
 
+var (
+	// 用于测试的缓存路径覆盖
+	testCacheDir string
+)
+
+// SetTestCacheDir 设置测试用的缓存目录（仅用于测试）
+func SetTestCacheDir(dir string) {
+	testCacheDir = dir
+}
+
+// ResetTestCacheDir 重置测试缓存目录设置
+func ResetTestCacheDir() {
+	testCacheDir = ""
+}
+
 // CacheData 缓存数据结构
 type CacheData struct {
 	Version   int                    `json:"version"`
@@ -34,12 +49,19 @@ type Cache struct {
 
 // NewCache 创建新的缓存管理器
 func NewCache() (*Cache, error) {
-	homeDir, err := os.UserHomeDir()
-	if err != nil {
-		return nil, fmt.Errorf("获取用户主目录失败: %w", err)
-	}
+	var cacheDirPath string
 
-	cacheDirPath := filepath.Join(homeDir, cacheDir)
+	if testCacheDir != "" {
+		// 测试模式：使用指定目录
+		cacheDirPath = testCacheDir
+	} else {
+		// 正常模式：使用用户主目录
+		homeDir, err := os.UserHomeDir()
+		if err != nil {
+			return nil, fmt.Errorf("获取用户主目录失败: %w", err)
+		}
+		cacheDirPath = filepath.Join(homeDir, cacheDir)
+	}
 
 	// 创建缓存目录
 	if err := os.MkdirAll(cacheDirPath, 0755); err != nil {

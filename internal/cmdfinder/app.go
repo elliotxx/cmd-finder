@@ -140,7 +140,7 @@ func NewModel() Model {
 		cursor:        0,
 		scroll:        0,
 		searchInput:   "",
-		searchFocus:   false,
+		searchFocus:   true,
 		themeMode:     themeMode,
 		scanning:      false,
 		frame:         0,
@@ -307,13 +307,20 @@ func (m Model) handleListViewKeys(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	case tea.KeyCtrlC:
 		return m, tea.Quit
 
+	case tea.KeyTab:
+		// Tab 循环切换过滤器
+		m.cycleFilter()
+		m.cursor = 0
+		m.scroll = 0
+		return m, nil
+
 	case tea.KeyEsc, tea.KeyCtrlQ:
 		if m.searchFocus {
+			// 退出搜索模式，进入导航模式（不清除搜索内容）
 			m.searchFocus = false
-			m.searchInput = ""
-			m.applyFilter()
 			return m, nil
 		}
+		// 导航模式下退出应用
 		return m, tea.Quit
 
 	case tea.KeyBackspace:
@@ -430,6 +437,19 @@ func (m Model) handleHelpViewKeys(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	}
 
 	return m, nil
+}
+
+// cycleFilter 循环切换过滤器
+func (m *Model) cycleFilter() {
+	switch m.currentFilter {
+	case FilterAll:
+		m.currentFilter = FilterExternal
+	case FilterExternal:
+		m.currentFilter = FilterBuiltin
+	case FilterBuiltin:
+		m.currentFilter = FilterAll
+	}
+	m.applyFilter()
 }
 
 // moveCursor 移动光标
@@ -685,7 +705,7 @@ func (m Model) renderScanning() string {
 
 // renderStatusBar 渲染状态栏
 func (m Model) renderStatusBar() string {
-	left := "↓↑:导航  Enter:详情  /:搜索  r:刷新  ?:帮助  Ctrl+T:切换主题"
+	left := "↓↑:导航  Tab:切换标签  Enter:详情  /:搜索  r:刷新  ?:帮助  Ctrl+T:切换主题"
 	right := ""
 
 	if m.searchInput != "" {
@@ -790,14 +810,13 @@ func (m Model) renderHelpView() string {
 		{"j / ↓", "向下移动"},
 		{"k / ↑", "向上移动"},
 		{"Enter / l", "查看详情 / 执行命令"},
-		{"Esc / q", "返回 / 退出"},
+		{"Esc", "退出搜索 / 返回 / 退出"},
 		{"/", "聚焦搜索框"},
+		{"Tab", "切换标签 (全部/外部/内置)"},
+		{"1 / 2 / 3", "筛选命令 (备用快捷键)"},
 		{"Ctrl+U", "清除搜索"},
 		{"r", "刷新扫描"},
 		{"?", "显示此帮助"},
-		{"1", "显示全部命令"},
-		{"2", "仅显示外部命令"},
-		{"3", "仅显示内置命令"},
 		{"Ctrl+T", "切换主题 (浅色/暗色)"},
 	}
 
