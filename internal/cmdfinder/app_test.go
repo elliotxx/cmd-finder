@@ -1611,15 +1611,18 @@ func TestCategoryBar_ShowsRecentCount(t *testing.T) {
 		{Name: "git", Path: "/usr/bin/git", Type: "executable"},
 		{Name: "docker", Path: "/usr/bin/docker", Type: "executable"},
 	}
+	// 清空最近使用确保测试隔离
+	model.recent = &recent.RecentUsage{History: []string{}, MaxSize: 20}
 	model.recent = recent.Add(model.recent, "/usr/bin/git")
 	model.recent = recent.Add(model.recent, "/usr/bin/docker")
 
 	categoryBar := model.renderCategoryBar()
 
-	t.Logf("Category bar: %s", categoryBar)
-
-	if !contains(categoryBar, "最近") {
-		t.Error("expected category bar to contain '最近'")
+	// 检查最近使用数量显示正确（2个）
+	if !contains(categoryBar, "最近 2") {
+		t.Logf("Actual output: '%s'", categoryBar)
+		t.Logf("Recent count: %d", recent.Len(model.recent))
+		t.Error("expected category bar to show '最近 2'")
 	}
 }
 
@@ -1744,6 +1747,52 @@ func TestHelpView_QKeyExits(t *testing.T) {
 
 	if newModelTyped.currentView != ViewListView {
 		t.Errorf("expected ViewListView after pressing q in help view, got %d", newModelTyped.currentView)
+	}
+}
+
+// TestQKey_ExitsSearchWhenInSearchMode 测试 q 键在搜索模式下退出搜索
+func TestQKey_ExitsSearchWhenInSearchMode(t *testing.T) {
+	styles.SetTheme("light")
+	model := NewModel()
+	// 确保在搜索模式
+	model.searchFocus = true
+
+	if !model.searchFocus {
+		t.Fatal("expected search focus to be true")
+	}
+
+	// 按 q 键应该退出搜索模式，而不是退出应用
+	msg := tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'q'}}
+	newModel, _ := model.Update(msg)
+	newModelTyped := newModel.(Model)
+
+	if newModelTyped.searchFocus {
+		t.Error("expected search focus to be false after pressing q")
+	}
+
+	// 确认没有退出应用（currentView 仍然是列表视图）
+	if newModelTyped.currentView != ViewListView {
+		t.Errorf("expected ViewListView, got %d", newModelTyped.currentView)
+	}
+}
+
+// TestQKey_QuitsWhenNotInSearchMode 测试 q 键在导航模式下退出应用
+func TestQKey_QuitsWhenNotInSearchMode(t *testing.T) {
+	styles.SetTheme("light")
+	model := NewModel()
+	// 确保在导航模式
+	model.searchFocus = false
+
+	if model.searchFocus {
+		t.Fatal("expected search focus to be false")
+	}
+
+	// 按 q 键应该返回 Quit 命令
+	msg := tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'q'}}
+	_, cmd := model.Update(msg)
+
+	if cmd == nil {
+		t.Error("expected Quit command when pressing q in navigation mode")
 	}
 }
 

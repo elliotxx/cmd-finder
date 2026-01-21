@@ -407,6 +407,11 @@ func (m Model) handleListViewKeys(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 
 	case tea.KeyRunes:
 		if m.searchFocus {
+			// q 键在搜索模式下退出搜索（和 ESC 行为一致）
+			if len(msg.Runes) > 0 && msg.Runes[0] == 'q' {
+				m.searchFocus = false
+				return m, nil
+			}
 			m.searchInput += string(msg.Runes)
 			m.applyFilter()
 			return m, nil
@@ -416,6 +421,11 @@ func (m Model) handleListViewKeys(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		if len(msg.Runes) > 0 {
 			switch msg.Runes[0] {
 			case 'q':
+				// q 键行为和 ESC 一样：搜索模式下退出搜索，导航模式下退出应用
+				if m.searchFocus {
+					m.searchFocus = false
+					return m, nil
+				}
 				return m, tea.Quit
 			case '?':
 				m.currentView = ViewHelpView
