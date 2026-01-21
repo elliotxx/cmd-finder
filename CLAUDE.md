@@ -6,6 +6,10 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 cmdfinder 是一个 macOS 终端 TUI 应用，用于搜索和显示系统 PATH 中已安装的二进制命令。使用 Bubble Tea 框架和 Lip Gloss 样式引擎构建。
 
+## 开发原则
+
+- **优先使用 Bubble Tea + Lip Gloss 框架**：构建命令行工具时，应尽可能使用 Bubble Tea 框架配合 Lip Gloss 样式引擎，而非其他 TUI 库或直接使用 ncurses
+
 ## 常用命令
 
 ```bash
