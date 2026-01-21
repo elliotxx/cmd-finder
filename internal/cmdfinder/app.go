@@ -355,6 +355,13 @@ func (m Model) handleListViewKeys(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		m.scroll = 0
 		return m, nil
 
+	case tea.KeyShiftTab:
+		// Shift+Tab 反向循环切换过滤器
+		m.cycleFilterReverse()
+		m.cursor = 0
+		m.scroll = 0
+		return m, nil
+
 	case tea.KeyEsc, tea.KeyCtrlQ:
 		if m.searchFocus {
 			// 退出搜索模式，进入导航模式（不清除搜索内容）
@@ -509,15 +516,24 @@ func (m Model) handleDetailViewKeys(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 // handleHelpViewKeys 处理帮助视图的键盘消息
 func (m Model) handleHelpViewKeys(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	switch msg.Type {
-	case tea.KeyCtrlC, tea.KeyEsc, tea.KeyCtrlQ, 'q', '?':
+	case tea.KeyCtrlC, tea.KeyEsc, tea.KeyCtrlQ:
 		m.currentView = ViewListView
 		return m, nil
+	case tea.KeyRunes:
+		// 处理字符键
+		if len(msg.Runes) > 0 {
+			switch msg.Runes[0] {
+			case 'q', '?':
+				m.currentView = ViewListView
+				return m, nil
+			}
+		}
 	}
 
 	return m, nil
 }
 
-// cycleFilter 循环切换过滤器
+// cycleFilter 循环切换过滤器（正向）
 func (m *Model) cycleFilter() {
 	switch m.currentFilter {
 	case FilterAll:
@@ -525,6 +541,27 @@ func (m *Model) cycleFilter() {
 	case FilterExternal:
 		m.currentFilter = FilterBuiltin
 	case FilterBuiltin:
+		m.currentFilter = FilterFavorites
+	case FilterFavorites:
+		m.currentFilter = FilterRecent
+	case FilterRecent:
+		m.currentFilter = FilterAll
+	}
+	m.applyFilter()
+}
+
+// cycleFilterReverse 循环切换过滤器（反向）
+func (m *Model) cycleFilterReverse() {
+	switch m.currentFilter {
+	case FilterAll:
+		m.currentFilter = FilterRecent
+	case FilterRecent:
+		m.currentFilter = FilterFavorites
+	case FilterFavorites:
+		m.currentFilter = FilterBuiltin
+	case FilterBuiltin:
+		m.currentFilter = FilterExternal
+	case FilterExternal:
 		m.currentFilter = FilterAll
 	}
 	m.applyFilter()

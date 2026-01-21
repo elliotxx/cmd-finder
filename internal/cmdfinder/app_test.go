@@ -909,8 +909,9 @@ func TestUpdate_KeyMsg_Tab_CyclesFilter(t *testing.T) {
 		t.Errorf("expected initial filter to be FilterAll, got %d", model.currentFilter)
 	}
 
-	// Tab: All -> External
 	msg := tea.KeyMsg{Type: tea.KeyTab}
+
+	// Tab: All -> External
 	newModel, _ := model.Update(msg)
 	newModelTyped := newModel.(Model)
 	if newModelTyped.currentFilter != FilterExternal {
@@ -924,11 +925,25 @@ func TestUpdate_KeyMsg_Tab_CyclesFilter(t *testing.T) {
 		t.Errorf("expected filter to be Builtin after second Tab, got %d", newModel2Typed.currentFilter)
 	}
 
-	// Tab: Builtin -> All
+	// Tab: Builtin -> Favorites (现在有5个过滤器)
 	newModel3, _ := newModel2Typed.Update(msg)
 	newModel3Typed := newModel3.(Model)
-	if newModel3Typed.currentFilter != FilterAll {
-		t.Errorf("expected filter to be All after third Tab, got %d", newModel3Typed.currentFilter)
+	if newModel3Typed.currentFilter != FilterFavorites {
+		t.Errorf("expected filter to be Favorites after third Tab, got %d", newModel3Typed.currentFilter)
+	}
+
+	// Tab: Favorites -> Recent
+	newModel4, _ := newModel3Typed.Update(msg)
+	newModel4Typed := newModel4.(Model)
+	if newModel4Typed.currentFilter != FilterRecent {
+		t.Errorf("expected filter to be Recent after fourth Tab, got %d", newModel4Typed.currentFilter)
+	}
+
+	// Tab: Recent -> All (循环回起点)
+	newModel5, _ := newModel4Typed.Update(msg)
+	newModel5Typed := newModel5.(Model)
+	if newModel5Typed.currentFilter != FilterAll {
+		t.Errorf("expected filter to be All after fifth Tab (cycle back), got %d", newModel5Typed.currentFilter)
 	}
 }
 
@@ -1328,6 +1343,8 @@ func TestStatusBar_ShowsFuzzyMatchCount(t *testing.T) {
 func TestFavorites_AddCommand(t *testing.T) {
 	styles.SetTheme("light")
 	model := NewModel()
+	// 清空收藏确保测试隔离
+	model.favorites = &favorites.Favorites{Commands: []string{}}
 
 	if model.favorites == nil {
 		t.Fatal("expected favorites to be initialized")
@@ -1349,6 +1366,8 @@ func TestFavorites_AddCommand(t *testing.T) {
 func TestFavorites_RemoveCommand(t *testing.T) {
 	styles.SetTheme("light")
 	model := NewModel()
+	// 清空收藏确保测试隔离
+	model.favorites = &favorites.Favorites{Commands: []string{}}
 
 	model.favorites = favorites.Add(model.favorites, "/usr/bin/git")
 	model.favorites = favorites.Add(model.favorites, "/usr/bin/docker")
@@ -1468,12 +1487,17 @@ func TestCategoryBar_ShowsFavoriteCount(t *testing.T) {
 		{Name: "git", Path: "/usr/bin/git", Type: "executable"},
 		{Name: "docker", Path: "/usr/bin/docker", Type: "executable"},
 	}
+	// 清空现有收藏并重新添加，确保测试隔离
+	model.favorites = &favorites.Favorites{Commands: []string{}}
 	model.favorites = favorites.Add(model.favorites, "/usr/bin/git")
 	model.favorites = favorites.Add(model.favorites, "/usr/bin/docker")
 
 	categoryBar := model.renderCategoryBar()
 
+	// 检查收藏数量显示正确（2个收藏）
 	if !contains(categoryBar, "收藏 2") {
+		t.Logf("Actual output: '%s'", categoryBar)
+		t.Logf("Favorite count: %d", favorites.Len(model.favorites))
 		t.Error("expected category bar to show '收藏 2'")
 	}
 }
@@ -1609,6 +1633,117 @@ func TestHelpView_ContainsRecentHelp(t *testing.T) {
 
 	if !contains(view, "最近") {
 		t.Error("expected help view to contain '最近'")
+	}
+}
+
+// TestTabKey_CyclesAllFilters 测试 Tab 键循环切换所有 5 个过滤器
+func TestTabKey_CyclesAllFilters(t *testing.T) {
+	styles.SetTheme("light")
+	model := NewModel()
+
+	// 初始状态应该是 FilterAll
+	if model.currentFilter != FilterAll {
+		t.Errorf("expected initial filter to be FilterAll, got %d", model.currentFilter)
+	}
+
+	msg := tea.KeyMsg{Type: tea.KeyTab}
+
+	// Tab: All -> External
+	newModel, _ := model.Update(msg)
+	newModelTyped := newModel.(Model)
+	if newModelTyped.currentFilter != FilterExternal {
+		t.Errorf("expected External after first Tab, got %d", newModelTyped.currentFilter)
+	}
+
+	// Tab: External -> Builtin
+	newModel2, _ := newModelTyped.Update(msg)
+	newModel2Typed := newModel2.(Model)
+	if newModel2Typed.currentFilter != FilterBuiltin {
+		t.Errorf("expected Builtin after second Tab, got %d", newModel2Typed.currentFilter)
+	}
+
+	// Tab: Builtin -> Favorites
+	newModel3, _ := newModel2Typed.Update(msg)
+	newModel3Typed := newModel3.(Model)
+	if newModel3Typed.currentFilter != FilterFavorites {
+		t.Errorf("expected Favorites after third Tab, got %d", newModel3Typed.currentFilter)
+	}
+
+	// Tab: Favorites -> Recent
+	newModel4, _ := newModel3Typed.Update(msg)
+	newModel4Typed := newModel4.(Model)
+	if newModel4Typed.currentFilter != FilterRecent {
+		t.Errorf("expected Recent after fourth Tab, got %d", newModel4Typed.currentFilter)
+	}
+
+	// Tab: Recent -> All (循环回起点)
+	newModel5, _ := newModel4Typed.Update(msg)
+	newModel5Typed := newModel5.(Model)
+	if newModel5Typed.currentFilter != FilterAll {
+		t.Errorf("expected All after fifth Tab (cycle back), got %d", newModel5Typed.currentFilter)
+	}
+}
+
+// TestShiftTabKey_ReverseCyclesAllFilters 测试 Shift+Tab 键反向循环切换所有 5 个过滤器
+func TestShiftTabKey_ReverseCyclesAllFilters(t *testing.T) {
+	styles.SetTheme("light")
+	model := NewModel()
+
+	// 初始状态应该是 FilterAll
+	if model.currentFilter != FilterAll {
+		t.Errorf("expected initial filter to be FilterAll, got %d", model.currentFilter)
+	}
+
+	// Shift+Tab: All -> Recent
+	msg := tea.KeyMsg{Type: tea.KeyShiftTab}
+	newModel, _ := model.Update(msg)
+	newModelTyped := newModel.(Model)
+	if newModelTyped.currentFilter != FilterRecent {
+		t.Errorf("expected Recent after first Shift+Tab, got %d", newModelTyped.currentFilter)
+	}
+
+	// Shift+Tab: Recent -> Favorites
+	newModel2, _ := newModelTyped.Update(msg)
+	newModel2Typed := newModel2.(Model)
+	if newModel2Typed.currentFilter != FilterFavorites {
+		t.Errorf("expected Favorites after second Shift+Tab, got %d", newModel2Typed.currentFilter)
+	}
+
+	// Shift+Tab: Favorites -> Builtin
+	newModel3, _ := newModel2Typed.Update(msg)
+	newModel3Typed := newModel3.(Model)
+	if newModel3Typed.currentFilter != FilterBuiltin {
+		t.Errorf("expected Builtin after third Shift+Tab, got %d", newModel3Typed.currentFilter)
+	}
+
+	// Shift+Tab: Builtin -> External
+	newModel4, _ := newModel3Typed.Update(msg)
+	newModel4Typed := newModel4.(Model)
+	if newModel4Typed.currentFilter != FilterExternal {
+		t.Errorf("expected External after fourth Shift+Tab, got %d", newModel4Typed.currentFilter)
+	}
+
+	// Shift+Tab: External -> All (循环回起点)
+	newModel5, _ := newModel4Typed.Update(msg)
+	newModel5Typed := newModel5.(Model)
+	if newModel5Typed.currentFilter != FilterAll {
+		t.Errorf("expected All after fifth Shift+Tab (cycle back), got %d", newModel5Typed.currentFilter)
+	}
+}
+
+// TestHelpView_QKeyExits 测试帮助视图按 q 键退出
+func TestHelpView_QKeyExits(t *testing.T) {
+	styles.SetTheme("light")
+	model := NewModel()
+	model.currentView = ViewHelpView
+
+	// 按 q 键应该返回列表视图
+	msg := tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'q'}}
+	newModel, _ := model.Update(msg)
+	newModelTyped := newModel.(Model)
+
+	if newModelTyped.currentView != ViewListView {
+		t.Errorf("expected ViewListView after pressing q in help view, got %d", newModelTyped.currentView)
 	}
 }
 
