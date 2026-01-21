@@ -12,6 +12,9 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
 	"github.com/yym/cmdfinder/internal/cache"
+	"github.com/yym/cmdfinder/internal/favorites"
+	"github.com/yym/cmdfinder/internal/fuzzy"
+	"github.com/yym/cmdfinder/internal/recent"
 	"github.com/yym/cmdfinder/internal/scanner"
 	"github.com/yym/cmdfinder/internal/styles"
 )
@@ -32,6 +35,8 @@ const (
 	FilterAll Filter = iota
 	FilterExternal
 	FilterBuiltin
+	FilterFavorites
+	FilterRecent
 )
 
 // ThemeMode 主题模式
@@ -59,6 +64,22 @@ func (m *ThemeMode) SetFromString(s string) {
 	}
 }
 
+// SearchMode 搜索模式
+type SearchMode int
+
+const (
+	SearchExact SearchMode = iota
+	SearchFuzzy
+)
+
+// String 返回搜索模式的字符串表示
+func (m SearchMode) String() string {
+	if m == SearchFuzzy {
+		return "模糊"
+	}
+	return "精确"
+}
+
 // Model 主模型
 type Model struct {
 	// 数据
@@ -66,6 +87,8 @@ type Model struct {
 	builtins      []string
 	filtered      []scanner.CommandInfo
 	cache         *cache.Cache
+	favorites     *favorites.Favorites
+	recent        *recent.RecentUsage
 
 	// UI 状态
 	currentView   View
@@ -74,6 +97,7 @@ type Model struct {
 	scroll        int
 	searchInput   string
 	searchFocus   bool
+	searchMode    SearchMode
 	selectedCmd   *scanner.CommandInfo
 	themeMode     ThemeMode
 
@@ -133,17 +157,26 @@ func NewModel() Model {
 	// 应用主题
 	styles.SetTheme(themeMode.String())
 
+	// 加载收藏夹
+	favs, _ := favorites.Load()
+
+	// 加载最近使用记录
+	recentUsage, _ := recent.Load()
+
 	return Model{
 		commands:      make([]scanner.CommandInfo, 0),
 		builtins:      make([]string, 0),
 		filtered:      make([]scanner.CommandInfo, 0),
 		cache:         c,
+		favorites:     favs,
+		recent:        recentUsage,
 		currentView:   ViewListView,
 		currentFilter: FilterAll,
 		cursor:        0,
 		scroll:        0,
 		searchInput:   "",
 		searchFocus:   true,
+		searchMode:    SearchExact,
 		themeMode:     themeMode,
 		scanning:      false,
 		frame:         0,
@@ -291,6 +324,11 @@ func (m Model) handleKeyMsg(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		return m.toggleTheme()
 	}
 
+	// 处理 Ctrl+F 切换搜索模式
+	if msg.Type == tea.KeyCtrlF {
+		return m.toggleSearchMode()
+	}
+
 	// 根据当前视图处理
 	switch m.currentView {
 	case ViewListView:
@@ -344,6 +382,11 @@ func (m Model) handleListViewKeys(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		if m.cursor < len(m.filtered) {
 			m.selectedCmd = &m.filtered[m.cursor]
 			m.currentView = ViewDetailView
+			// 记录到最近使用
+			if m.recent != nil {
+				m.recent = recent.Add(m.recent, m.selectedCmd.Path)
+				recent.Save(m.recent)
+			}
 		}
 		return m, nil
 
@@ -412,6 +455,20 @@ func (m Model) handleListViewKeys(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 				m.cursor = 0
 				m.scroll = 0
 				return m, nil
+			case '4':
+				m.currentFilter = FilterFavorites
+				m.applyFilter()
+				m.cursor = 0
+				m.scroll = 0
+				return m, nil
+			case '5':
+				m.currentFilter = FilterRecent
+				m.applyFilter()
+				m.cursor = 0
+				m.scroll = 0
+				return m, nil
+			case 'm':
+				return m.toggleFavorite()
 			}
 		}
 	}
@@ -503,6 +560,45 @@ func (m *Model) moveCursor(delta int) {
 func (m *Model) applyFilter() {
 	m.filtered = make([]scanner.CommandInfo, 0)
 
+	// 特殊过滤器：收藏夹和最近使用
+	if m.currentFilter == FilterFavorites {
+		if m.favorites == nil {
+			return
+		}
+		// 按收藏顺序添加命令
+		for _, cmdPath := range m.favorites.Commands {
+			for _, cmd := range m.commands {
+				if cmd.Path == cmdPath {
+					m.filtered = append(m.filtered, cmd)
+					break
+				}
+			}
+		}
+		m.cursor = 0
+		m.scroll = 0
+		return
+	}
+
+	if m.currentFilter == FilterRecent {
+		if m.recent == nil {
+			return
+		}
+		// 按最近使用顺序添加命令
+		for _, cmdPath := range m.recent.History {
+			for _, cmd := range m.commands {
+				if cmd.Path == cmdPath {
+					m.filtered = append(m.filtered, cmd)
+					break
+				}
+			}
+		}
+		m.cursor = 0
+		m.scroll = 0
+		return
+	}
+
+	// 收集类型过滤后的命令
+	typeFiltered := make([]scanner.CommandInfo, 0)
 	for _, cmd := range m.commands {
 		// 应用类型过滤
 		switch m.currentFilter {
@@ -515,15 +611,37 @@ func (m *Model) applyFilter() {
 				continue
 			}
 		}
+		typeFiltered = append(typeFiltered, cmd)
+	}
 
-		// 应用搜索过滤
-		if m.searchInput != "" {
-			if !strings.Contains(strings.ToLower(cmd.Name), strings.ToLower(m.searchInput)) {
-				continue
-			}
+	// 应用搜索过滤
+	if m.searchInput == "" {
+		m.filtered = typeFiltered
+	} else if m.searchMode == SearchFuzzy {
+		// 模糊搜索
+		names := make([]string, len(typeFiltered))
+		for i, cmd := range typeFiltered {
+			names[i] = cmd.Name
 		}
 
-		m.filtered = append(m.filtered, cmd)
+		results := fuzzy.Search(m.searchInput, names, 100)
+		resultMap := make(map[string]bool)
+		for _, r := range results {
+			resultMap[r.Original] = true
+		}
+
+		for _, cmd := range typeFiltered {
+			if resultMap[cmd.Name] {
+				m.filtered = append(m.filtered, cmd)
+			}
+		}
+	} else {
+		// 精确搜索（原有逻辑）
+		for _, cmd := range typeFiltered {
+			if strings.Contains(strings.ToLower(cmd.Name), strings.ToLower(m.searchInput)) {
+				m.filtered = append(m.filtered, cmd)
+			}
+		}
 	}
 
 	// 重置光标
@@ -611,6 +729,48 @@ func (m Model) toggleTheme() (Model, tea.Cmd) {
 	// 应用主题
 	styles.ToggleTheme()
 	m.setStatus(fmt.Sprintf("切换到%s主题", m.themeMode.String()))
+
+	return m, nil
+}
+
+// toggleSearchMode 切换搜索模式
+func (m Model) toggleSearchMode() (Model, tea.Cmd) {
+	if m.searchMode == SearchExact {
+		m.searchMode = SearchFuzzy
+	} else {
+		m.searchMode = SearchExact
+	}
+
+	m.setStatus(fmt.Sprintf("搜索模式: %s", m.searchMode.String()))
+	m.applyFilter()
+
+	return m, nil
+}
+
+// toggleFavorite 收藏/取消收藏当前命令
+func (m Model) toggleFavorite() (Model, tea.Cmd) {
+	if m.cursor >= len(m.filtered) || m.favorites == nil {
+		return m, nil
+	}
+
+	cmd := m.filtered[m.cursor]
+	cmdPath := cmd.Path
+
+	if favorites.Contains(m.favorites, cmdPath) {
+		m.favorites = favorites.Remove(m.favorites, cmdPath)
+		m.setStatus(fmt.Sprintf("取消收藏: %s", cmd.Name))
+	} else {
+		m.favorites = favorites.Add(m.favorites, cmdPath)
+		m.setStatus(fmt.Sprintf("已收藏: %s", cmd.Name))
+	}
+
+	// 保存收藏
+	favorites.Save(m.favorites)
+
+	// 如果当前在收藏夹视图，刷新列表
+	if m.currentFilter == FilterFavorites {
+		m.applyFilter()
+	}
 
 	return m, nil
 }
@@ -710,14 +870,20 @@ func (m Model) renderListView() string {
 				icon = styles.Icons.Symlink
 			}
 
+			// 检查是否已收藏
+			favIcon := ""
+			if m.favorites != nil && favorites.Contains(m.favorites, cmd.Path) {
+				favIcon = "★ "
+			}
+
 			// 截断路径
 			path := cmd.Path
-			maxPathLen := m.width - 30
+			maxPathLen := m.width - 35
 			if len(path) > maxPathLen {
 				path = "..." + path[len(path)-maxPathLen+3:]
 			}
 
-			item := fmt.Sprintf("%s %-20s %s", icon, cmd.Name, path)
+			item := fmt.Sprintf("%s%s %-20s %s", favIcon, icon, cmd.Name, path)
 			b.WriteString(itemStyle.Width(m.width - 4).Render(item))
 			b.WriteString("\n")
 		}
@@ -767,7 +933,31 @@ func (m Model) renderCategoryBar() string {
 		bln = filterStyle.Render("□ 内置 " + fmt.Sprint(builtinCount))
 	}
 
-	return lipgloss.JoinHorizontal(lipgloss.Top, all, "  ", ext, "  ", bln)
+	// 收藏夹
+	favCount := 0
+	if m.favorites != nil {
+		favCount = favorites.Len(m.favorites)
+	}
+	fav := "收藏"
+	if m.currentFilter == FilterFavorites {
+		fav = activeStyle.Render("★ 收藏 " + fmt.Sprint(favCount))
+	} else {
+		fav = filterStyle.Render("★ 收藏 " + fmt.Sprint(favCount))
+	}
+
+	// 最近使用
+	recentCount := 0
+	if m.recent != nil {
+		recentCount = recent.Len(m.recent)
+	}
+	rec := "最近"
+	if m.currentFilter == FilterRecent {
+		rec = activeStyle.Render("🕐 最近 " + fmt.Sprint(recentCount))
+	} else {
+		rec = filterStyle.Render("🕐 最近 " + fmt.Sprint(recentCount))
+	}
+
+	return lipgloss.JoinHorizontal(lipgloss.Top, all, "  ", ext, "  ", bln, "  ", fav, "  ", rec)
 }
 
 // renderScanning 渲染扫描中状态
@@ -781,11 +971,13 @@ func (m Model) renderScanning() string {
 
 // renderStatusBar 渲染状态栏
 func (m Model) renderStatusBar() string {
-	left := "↓↑:导航  Tab:切换标签  Enter:详情  /:搜索  r:刷新  ?:帮助  Ctrl+T:切换主题"
+	// 显示当前搜索模式
+	searchModeStr := m.searchMode.String()
+	left := fmt.Sprintf("↓↑:导航  Tab:切换标签  Enter:详情  /:搜索  r:刷新  ?:帮助  Ctrl+T:主题  Ctrl+F:%s模式", searchModeStr)
 	right := ""
 
 	if m.searchInput != "" {
-		right = fmt.Sprintf("匹配: %d", len(m.filtered))
+		right = fmt.Sprintf("[%s] 匹配: %d", searchModeStr, len(m.filtered))
 	} else if !m.cacheTime.IsZero() {
 		right = fmt.Sprintf("缓存: %s", m.cacheTime.Format("15:04:05"))
 	}
@@ -891,12 +1083,14 @@ func (m Model) renderHelpView() string {
 		{"q", "退出应用 (vim 模式)"},
 		{"Esc", "返回 / 退出搜索"},
 		{"/", "聚焦搜索框"},
-		{"Tab", "切换标签 (全部/外部/内置)"},
-		{"1 / 2 / 3", "筛选命令 (备用快捷键)"},
+		{"Tab", "切换标签 (全部/外部/内置/收藏)"},
+		{"1 / 2 / 3 / 4 / 5", "筛选命令 (全部/外部/内置/收藏/最近)"},
 		{"Ctrl+U", "清除搜索"},
 		{"r", "刷新扫描"},
 		{"?", "显示此帮助"},
 		{"Ctrl+T", "切换主题 (浅色/暗色)"},
+		{"Ctrl+F", fmt.Sprintf("切换搜索模式 (当前: %s)", m.searchMode.String())},
+		{"m", "收藏/取消收藏当前命令"},
 	}
 
 	for _, row := range help {

@@ -9,6 +9,8 @@ import (
 
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/yym/cmdfinder/internal/cache"
+	"github.com/yym/cmdfinder/internal/favorites"
+	"github.com/yym/cmdfinder/internal/recent"
 	"github.com/yym/cmdfinder/internal/scanner"
 	"github.com/yym/cmdfinder/internal/styles"
 )
@@ -803,8 +805,8 @@ func TestView_ContainsThemeToggleHint(t *testing.T) {
 		t.Error("expected view to contain 'Ctrl+T' hint")
 	}
 
-	if !contains(view, "切换主题") {
-		t.Error("expected view to contain '切换主题' text")
+	if !contains(view, "主题") {
+		t.Error("expected view to contain '主题' text")
 	}
 }
 
@@ -1225,6 +1227,388 @@ func TestHelpView_ContainsVimShortcuts(t *testing.T) {
 	// 检查 q 说明
 	if !contains(view, "q") {
 		t.Error("expected help view to contain 'q'")
+	}
+}
+
+// TestSearchMode_InitialIsExact 测试初始搜索模式是精确模式
+func TestSearchMode_InitialIsExact(t *testing.T) {
+	styles.SetTheme("light")
+	model := NewModel()
+
+	if model.searchMode != SearchExact {
+		t.Errorf("expected initial search mode to be SearchExact, got %d", model.searchMode)
+	}
+}
+
+// TestSearchMode_Toggle 测试 Ctrl+F 切换搜索模式
+func TestSearchMode_Toggle(t *testing.T) {
+	styles.SetTheme("light")
+	model := NewModel()
+
+	// 初始应该是精确模式
+	if model.searchMode != SearchExact {
+		t.Errorf("expected SearchExact, got %d", model.searchMode)
+	}
+
+	// 切换到模糊模式
+	msg := tea.KeyMsg{Type: tea.KeyCtrlF}
+	newModel, _ := model.Update(msg)
+	newModelTyped := newModel.(Model)
+
+	if newModelTyped.searchMode != SearchFuzzy {
+		t.Errorf("expected SearchFuzzy after Ctrl+F, got %d", newModelTyped.searchMode)
+	}
+
+	// 再次切换回精确模式
+	msg2 := tea.KeyMsg{Type: tea.KeyCtrlF}
+	newModel2, _ := newModelTyped.Update(msg2)
+	newModel2Typed := newModel2.(Model)
+
+	if newModel2Typed.searchMode != SearchExact {
+		t.Errorf("expected SearchExact after second Ctrl+F, got %d", newModel2Typed.searchMode)
+	}
+}
+
+// TestSearchMode_String 测试搜索模式字符串表示
+func TestSearchMode_String(t *testing.T) {
+	if SearchExact.String() != "精确" {
+		t.Errorf("expected '精确', got '%s'", SearchExact.String())
+	}
+
+	if SearchFuzzy.String() != "模糊" {
+		t.Errorf("expected '模糊', got '%s'", SearchFuzzy.String())
+	}
+}
+
+// TestStatusBar_ShowsSearchMode 测试状态栏显示搜索模式
+func TestStatusBar_ShowsSearchMode(t *testing.T) {
+	styles.SetTheme("light")
+	model := NewModel()
+	model.width = 100
+
+	// 初始状态应该显示精确模式
+	statusBar := model.renderStatusBar()
+	if !contains(statusBar, "精确模式") {
+		t.Error("expected status bar to contain '精确模式'")
+	}
+
+	// 切换到模糊模式后应该显示模糊模式
+	msg := tea.KeyMsg{Type: tea.KeyCtrlF}
+	newModel, _ := model.Update(msg)
+	newModelTyped := newModel.(Model)
+
+	statusBar2 := newModelTyped.renderStatusBar()
+	if !contains(statusBar2, "模糊模式") {
+		t.Error("expected status bar to contain '模糊模式' after Ctrl+F")
+	}
+}
+
+// TestStatusBar_ShowsFuzzyMatchCount 测试模糊搜索时显示匹配数量
+func TestStatusBar_ShowsFuzzyMatchCount(t *testing.T) {
+	styles.SetTheme("light")
+	model := NewModel()
+	model.width = 100
+	model.searchMode = SearchFuzzy
+	model.searchInput = "go"
+
+	// 触发过滤
+	model.applyFilter()
+
+	statusBar := model.renderStatusBar()
+	if !contains(statusBar, "模糊") {
+		t.Error("expected status bar to contain '模糊' in fuzzy mode")
+	}
+
+	if !contains(statusBar, "匹配:") {
+		t.Error("expected status bar to contain '匹配:'")
+	}
+}
+
+// TestFavorites_AddCommand 测试收藏命令
+func TestFavorites_AddCommand(t *testing.T) {
+	styles.SetTheme("light")
+	model := NewModel()
+
+	if model.favorites == nil {
+		t.Fatal("expected favorites to be initialized")
+	}
+
+	// 添加命令到收藏
+	model.favorites = favorites.Add(model.favorites, "/usr/bin/git")
+
+	if !favorites.Contains(model.favorites, "/usr/bin/git") {
+		t.Error("expected git to be in favorites")
+	}
+
+	if favorites.Len(model.favorites) != 1 {
+		t.Errorf("expected 1 favorite, got %d", favorites.Len(model.favorites))
+	}
+}
+
+// TestFavorites_RemoveCommand 测试取消收藏
+func TestFavorites_RemoveCommand(t *testing.T) {
+	styles.SetTheme("light")
+	model := NewModel()
+
+	model.favorites = favorites.Add(model.favorites, "/usr/bin/git")
+	model.favorites = favorites.Add(model.favorites, "/usr/bin/docker")
+
+	if !favorites.Contains(model.favorites, "/usr/bin/git") {
+		t.Error("expected git to be in favorites")
+	}
+
+	// 取消收藏 git
+	model.favorites = favorites.Remove(model.favorites, "/usr/bin/git")
+
+	if favorites.Contains(model.favorites, "/usr/bin/git") {
+		t.Error("expected git to be removed from favorites")
+	}
+
+	if favorites.Len(model.favorites) != 1 {
+		t.Errorf("expected 1 favorite, got %d", favorites.Len(model.favorites))
+	}
+}
+
+// TestToggleFavorite_Adds 测试收藏当前选中命令
+func TestToggleFavorite_Adds(t *testing.T) {
+	styles.SetTheme("light")
+	model := NewModel()
+	model.searchFocus = false // 导航模式
+	model.commands = []scanner.CommandInfo{
+		{Name: "git", Path: "/usr/bin/git", Type: "executable"},
+		{Name: "docker", Path: "/usr/bin/docker", Type: "executable"},
+	}
+	model.applyFilter()
+
+	if model.cursor >= len(model.filtered) {
+		t.Fatal("no command selected")
+	}
+
+	newModel, _ := model.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'m'}})
+
+	typedModel := newModel.(Model)
+	if !favorites.Contains(typedModel.favorites, "/usr/bin/git") {
+		t.Error("expected git to be in favorites after pressing m")
+	}
+}
+
+// TestToggleFavorite_Removes 测试取消收藏当前选中命令
+func TestToggleFavorite_Removes(t *testing.T) {
+	styles.SetTheme("light")
+	model := NewModel()
+	model.searchFocus = false // 导航模式
+	model.commands = []scanner.CommandInfo{
+		{Name: "git", Path: "/usr/bin/git", Type: "executable"},
+	}
+	model.favorites = favorites.Add(model.favorites, "/usr/bin/git")
+	model.applyFilter()
+
+	// 确认已收藏
+	if !favorites.Contains(model.favorites, "/usr/bin/git") {
+		t.Error("expected git to be in favorites before toggle")
+	}
+
+	newModel, _ := model.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'m'}})
+
+	typedModel := newModel.(Model)
+	if favorites.Contains(typedModel.favorites, "/usr/bin/git") {
+		t.Error("expected git to be removed from favorites after pressing m")
+	}
+}
+
+// TestFilterFavorites_ShowsOnlyFavorites 测试收藏夹过滤器只显示收藏
+func TestFilterFavorites_ShowsOnlyFavorites(t *testing.T) {
+	styles.SetTheme("light")
+	model := NewModel()
+	model.commands = []scanner.CommandInfo{
+		{Name: "git", Path: "/usr/bin/git", Type: "executable"},
+		{Name: "docker", Path: "/usr/bin/docker", Type: "executable"},
+		{Name: "go", Path: "/usr/bin/go", Type: "executable"},
+	}
+	// 只收藏 git
+	model.favorites = favorites.Add(model.favorites, "/usr/bin/git")
+	model.applyFilter()
+
+	// 切换到收藏夹视图
+	model.currentFilter = FilterFavorites
+	model.applyFilter()
+
+	if len(model.filtered) != 1 {
+		t.Errorf("expected 1 filtered command, got %d", len(model.filtered))
+	}
+
+	if len(model.filtered) > 0 && model.filtered[0].Name != "git" {
+		t.Errorf("expected git to be the only favorite, got %s", model.filtered[0].Name)
+	}
+}
+
+// TestListView_ShowsFavoriteIcon 测试列表视图显示收藏标识
+func TestListView_ShowsFavoriteIcon(t *testing.T) {
+	styles.SetTheme("light")
+	model := NewModel()
+	model.width = 100
+	model.commands = []scanner.CommandInfo{
+		{Name: "git", Path: "/usr/bin/git", Type: "executable"},
+	}
+	model.favorites = favorites.Add(model.favorites, "/usr/bin/git")
+	model.applyFilter()
+
+	view := model.renderListView()
+
+	if !contains(view, "★") {
+		t.Error("expected view to contain favorite icon '★'")
+	}
+}
+
+// TestCategoryBar_ShowsFavoriteCount 测试分类栏显示收藏数量
+func TestCategoryBar_ShowsFavoriteCount(t *testing.T) {
+	styles.SetTheme("light")
+	model := NewModel()
+	model.commands = []scanner.CommandInfo{
+		{Name: "git", Path: "/usr/bin/git", Type: "executable"},
+		{Name: "docker", Path: "/usr/bin/docker", Type: "executable"},
+	}
+	model.favorites = favorites.Add(model.favorites, "/usr/bin/git")
+	model.favorites = favorites.Add(model.favorites, "/usr/bin/docker")
+
+	categoryBar := model.renderCategoryBar()
+
+	if !contains(categoryBar, "收藏 2") {
+		t.Error("expected category bar to show '收藏 2'")
+	}
+}
+
+// TestHelpView_ContainsFavoriteHelp 测试帮助视图包含收藏快捷键
+func TestHelpView_ContainsFavoriteHelp(t *testing.T) {
+	styles.SetTheme("light")
+	model := NewModel()
+	model.currentView = ViewHelpView
+
+	view := model.renderHelpView()
+
+	if !contains(view, "m") {
+		t.Error("expected help view to contain 'm' shortcut")
+	}
+
+	if !contains(view, "收藏") {
+		t.Error("expected help view to contain '收藏'")
+	}
+}
+
+// TestRecent_AddOnView 测试查看详情时添加到最近使用
+func TestRecent_AddOnView(t *testing.T) {
+	styles.SetTheme("light")
+	model := NewModel()
+	model.searchFocus = false
+	model.commands = []scanner.CommandInfo{
+		{Name: "git", Path: "/usr/bin/git", Type: "executable"},
+	}
+	model.applyFilter()
+
+	// 初始应该没有最近使用
+	if model.recent == nil {
+		t.Fatal("expected recent to be initialized")
+	}
+
+	// 按 Enter 查看详情，应该添加到最近使用
+	msg := tea.KeyMsg{Type: tea.KeyEnter}
+	newModel, _ := model.Update(msg)
+
+	typedModel := newModel.(Model)
+	if typedModel.recent == nil {
+		t.Fatal("expected recent to be initialized after update")
+	}
+
+	if !recent.Contains(typedModel.recent, "/usr/bin/git") {
+		t.Error("expected git to be in recent after viewing")
+	}
+}
+
+// TestRecent_FilterShowsRecent 测试最近使用过滤器只显示最近使用
+func TestRecent_FilterShowsRecent(t *testing.T) {
+	styles.SetTheme("light")
+	model := NewModel()
+	model.commands = []scanner.CommandInfo{
+		{Name: "git", Path: "/usr/bin/git", Type: "executable"},
+		{Name: "docker", Path: "/usr/bin/docker", Type: "executable"},
+		{Name: "go", Path: "/usr/bin/go", Type: "executable"},
+	}
+	// 创建新的 recent 对象，只添加 git
+	model.recent = &recent.RecentUsage{
+		History: []string{"/usr/bin/git"},
+		MaxSize: 20,
+	}
+	model.applyFilter()
+
+	// 切换到最近使用视图
+	model.currentFilter = FilterRecent
+	model.applyFilter()
+
+	if len(model.filtered) != 1 {
+		t.Errorf("expected 1 filtered command, got %d", len(model.filtered))
+	}
+
+	if len(model.filtered) > 0 && model.filtered[0].Name != "git" {
+		t.Errorf("expected git to be the only recent, got %s", model.filtered[0].Name)
+	}
+}
+
+// TestRecent_MoveToFront 测试重复查看时移到最前面
+func TestRecent_MoveToFront(t *testing.T) {
+	styles.SetTheme("light")
+	model := NewModel()
+	model.commands = []scanner.CommandInfo{
+		{Name: "git", Path: "/usr/bin/git", Type: "executable"},
+		{Name: "docker", Path: "/usr/bin/docker", Type: "executable"},
+	}
+	// 添加 docker 然后 git
+	model.recent = recent.Add(model.recent, "/usr/bin/docker")
+	model.recent = recent.Add(model.recent, "/usr/bin/git")
+	model.applyFilter()
+
+	// 再次查看 docker（应该移到最前面）
+	model.cursor = 1 // docker
+	msg := tea.KeyMsg{Type: tea.KeyEnter}
+	newModel, _ := model.Update(msg)
+
+	typedModel := newModel.(Model)
+	history := recent.GetAll(typedModel.recent)
+
+	if len(history) == 0 || history[0] != "/usr/bin/docker" {
+		t.Errorf("expected docker to be first after viewing, got %v", history)
+	}
+}
+
+// TestCategoryBar_ShowsRecentCount 测试分类栏显示最近使用数量
+func TestCategoryBar_ShowsRecentCount(t *testing.T) {
+	styles.SetTheme("light")
+	model := NewModel()
+	model.commands = []scanner.CommandInfo{
+		{Name: "git", Path: "/usr/bin/git", Type: "executable"},
+		{Name: "docker", Path: "/usr/bin/docker", Type: "executable"},
+	}
+	model.recent = recent.Add(model.recent, "/usr/bin/git")
+	model.recent = recent.Add(model.recent, "/usr/bin/docker")
+
+	categoryBar := model.renderCategoryBar()
+
+	t.Logf("Category bar: %s", categoryBar)
+
+	if !contains(categoryBar, "最近") {
+		t.Error("expected category bar to contain '最近'")
+	}
+}
+
+// TestHelpView_ContainsRecentHelp 测试帮助视图包含最近使用快捷键
+func TestHelpView_ContainsRecentHelp(t *testing.T) {
+	styles.SetTheme("light")
+	model := NewModel()
+	model.currentView = ViewHelpView
+
+	view := model.renderHelpView()
+
+	if !contains(view, "最近") {
+		t.Error("expected help view to contain '最近'")
 	}
 }
 

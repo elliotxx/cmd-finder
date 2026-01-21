@@ -59,18 +59,25 @@ main.go           # 程序入口，创建 Bubble Tea Program
     ├── cmdfinder/app.go    # 主应用逻辑 (Model, View, Controller)
     ├── scanner/scanner.go  # PATH 扫描和命令检测
     ├── cache/cache.go      # JSON 缓存 (24h TTL, ~/.cmdfinder/cache.json)
-    └── styles/styles.go    # Lip Gloss 样式和图标
+    ├── styles/styles.go    # Lip Gloss 样式和图标
+    ├── fuzzy/fuzzy.go      # 模糊搜索算法
+    ├── favorites/favorites.go  # 收藏夹管理 (~/.cmdfinder/favorites.json)
+    └── recent/recent.go    # 最近使用记录 (~/.cmdfinder/recent.json)
 ```
 
 **核心类型：**
 - `View` (app.go:17): 视图状态 - `ViewListView`, `ViewDetailView`, `ViewHelpView`
-- `Filter` (app.go:26): 过滤类型 - `FilterAll`, `FilterExternal`, `FilterBuiltin`
+- `Filter` (app.go:26): 过滤类型 - `FilterAll`, `FilterExternal`, `FilterBuiltin`, `FilterFavorites`, `FilterRecent`
 - `Model` (app.go:35): 主状态模型，包含命令列表、UI 状态、扫描状态
+- `SearchMode`: 搜索模式 - `SearchExact`, `SearchFuzzy`
+- `ThemeMode`: 主题模式 - `ThemeLight`, `ThemeDark`
 
 **数据流：**
 1. 启动时优先加载缓存 (cache.go:54)，若不存在或过期则执行扫描
 2. 扫描并发遍历 PATH 目录 (scanner.go:56)，信号量限制并发数为 10
 3. 命令分三类：`executable`, `symlink`, `builtin` (scanner.go:20)
+4. 收藏夹数据存储在 `~/.cmdfinder/favorites.json`
+5. 最近使用记录存储在 `~/.cmdfinder/recent.json`
 
 ## 键盘快捷键
 
@@ -82,4 +89,7 @@ main.go           # 程序入口，创建 Bubble Tea Program
 - `Ctrl+U`: 清除搜索
 - `r`: 刷新扫描
 - `?`: 显示帮助
-- `1`/`2`/`3`: 按类型过滤 (全部/外部/内置)
+- `1`/`2`/`3`/`4`/`5`: 按类型过滤 (全部/外部/内置/收藏/最近)
+- `m`: 收藏/取消收藏当前命令
+- `Ctrl+T`: 切换主题 (暗色/亮色)
+- `Ctrl+F`: 切换搜索模式 (精确/模糊)

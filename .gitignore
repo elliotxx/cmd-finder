@@ -307,6 +307,9 @@ wire_gen.go
 # 本地配置覆盖
 settings.local.*
 
+# Claude Code 本地配置
+ralph-loop.local.md
+
 # 备注文件
 notes.txt
 TODO.md
