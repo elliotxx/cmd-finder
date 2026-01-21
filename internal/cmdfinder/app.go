@@ -31,6 +31,31 @@ const (
 	FilterBuiltin
 )
 
+// ThemeMode 主题模式
+type ThemeMode int
+
+const (
+	ThemeLight ThemeMode = iota
+	ThemeDark
+)
+
+// String 返回主题模式的字符串表示
+func (m ThemeMode) String() string {
+	if m == ThemeDark {
+		return "dark"
+	}
+	return "light"
+}
+
+// SetFromString 从字符串设置主题模式
+func (m *ThemeMode) SetFromString(s string) {
+	if s == "dark" {
+		*m = ThemeDark
+	} else {
+		*m = ThemeLight
+	}
+}
+
 // Model 主模型
 type Model struct {
 	// 数据
@@ -47,6 +72,7 @@ type Model struct {
 	searchInput   string
 	searchFocus   bool
 	selectedCmd   *scanner.CommandInfo
+	themeMode     ThemeMode
 
 	// 扫描状态
 	scanning      bool
@@ -92,6 +118,18 @@ func NewModel() Model {
 		c = nil
 	}
 
+	// 从缓存加载主题设置
+	themeMode := ThemeLight
+	if c != nil {
+		theme := c.GetTheme()
+		if theme == "dark" {
+			themeMode = ThemeDark
+		}
+	}
+
+	// 应用主题
+	styles.SetTheme(themeMode.String())
+
 	return Model{
 		commands:      make([]scanner.CommandInfo, 0),
 		builtins:      make([]string, 0),
@@ -103,6 +141,7 @@ func NewModel() Model {
 		scroll:        0,
 		searchInput:   "",
 		searchFocus:   false,
+		themeMode:     themeMode,
 		scanning:      false,
 		frame:         0,
 		opacity:       0.0,
@@ -241,7 +280,12 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 func (m Model) handleKeyMsg(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	// 处理 Ctrl+C 退出
 	if msg.Type == tea.KeyCtrlC {
-		return m, tea.Quit
+		return m, m.saveThemeAndQuit()
+	}
+
+	// 处理 Ctrl+T 切换主题
+	if msg.Type == tea.KeyCtrlT {
+		return m.toggleTheme()
 	}
 
 	// 根据当前视图处理
@@ -322,6 +366,12 @@ func (m Model) handleListViewKeys(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 				return m, nil
 			case 'k':
 				m.moveCursor(-1)
+				return m, nil
+			case 'l':
+				if m.cursor < len(m.filtered) {
+					m.selectedCmd = &m.filtered[m.cursor]
+					m.currentView = ViewDetailView
+				}
 				return m, nil
 			case '1':
 				m.currentFilter = FilterAll
@@ -447,6 +497,31 @@ func (m Model) executeCommand(cmd scanner.CommandInfo) tea.Cmd {
 	}
 }
 
+// toggleTheme 切换主题
+func (m Model) toggleTheme() (Model, tea.Cmd) {
+	if m.themeMode == ThemeLight {
+		m.themeMode = ThemeDark
+	} else {
+		m.themeMode = ThemeLight
+	}
+
+	// 应用主题
+	styles.ToggleTheme()
+	m.setStatus(fmt.Sprintf("切换到%s主题", m.themeMode.String()))
+
+	return m, nil
+}
+
+// saveThemeAndQuit 保存主题设置并退出
+func (m Model) saveThemeAndQuit() tea.Cmd {
+	return func() tea.Msg {
+		if m.cache != nil {
+			m.cache.SaveTheme(m.themeMode.String())
+		}
+		return nil
+	}
+}
+
 // View 渲染
 func (m Model) View() string {
 	if m.width == 0 {
@@ -469,24 +544,27 @@ func (m Model) View() string {
 // renderListView 渲染列表视图
 func (m Model) renderListView() string {
 	var b strings.Builder
+	theme := styles.GetCurrentTheme()
 
 	// 标题栏
-	title := styles.Title.Render("🔍 Binary Command Finder")
+	title := styles.GetTitleStyle().Render("🔍 Binary Command Finder")
 	if m.width > len(title)+20 {
-		title += lipgloss.NewStyle().Foreground(styles.MutedColor).Render(" [? 帮助]")
+		title += lipgloss.NewStyle().Foreground(theme.Muted).Render(" [? 帮助]")
 	}
 	b.WriteString(title)
 	b.WriteString("\n\n")
 
 	// 搜索框
-	searchLabel := styles.CategoryLabel.Render("搜索:")
-	searchStyle := styles.SearchBox
+	searchLabel := styles.GetCategoryLabelStyle().Render("搜索:")
+	var searchStyle lipgloss.Style
 	if m.searchFocus {
-		searchStyle = styles.SearchActive
+		searchStyle = styles.GetSearchActiveStyle()
+	} else {
+		searchStyle = styles.GetSearchBoxStyle()
 	}
 	searchBox := searchStyle.Width(m.width - 20).Render(m.searchInput + "_")
 	if !m.searchFocus && m.searchInput == "" {
-		searchBox = styles.SearchBox.Width(m.width - 20).Render("(按 / 搜索)")
+		searchBox = styles.GetSearchBoxStyle().Width(m.width - 20).Render("(按 / 搜索)")
 	}
 	b.WriteString(searchLabel + " " + searchBox)
 	b.WriteString("\n\n")
@@ -504,7 +582,7 @@ func (m Model) renderListView() string {
 	if m.scanning {
 		b.WriteString(m.renderScanning())
 	} else if len(m.filtered) == 0 {
-		b.WriteString(styles.DimmedItem.Render("没有找到命令"))
+		b.WriteString(styles.GetDimmedItemStyle().Render("没有找到命令"))
 	} else {
 		start := m.scroll
 		end := start + visibleHeight
@@ -514,9 +592,11 @@ func (m Model) renderListView() string {
 
 		for i := start; i < end; i++ {
 			cmd := m.filtered[i]
-			itemStyle := styles.NormalItem
+			var itemStyle lipgloss.Style
 			if i == m.cursor {
-				itemStyle = styles.SelectedItem
+				itemStyle = styles.GetSelectedItemStyle()
+			} else {
+				itemStyle = styles.GetNormalItemStyle()
 			}
 
 			// 获取图标
@@ -560,8 +640,8 @@ func (m Model) renderCategoryBar() string {
 		}
 	}
 
-	filterStyle := styles.CategoryLabel
-	activeStyle := styles.CategoryActive
+	filterStyle := styles.GetCategoryLabelStyle()
+	activeStyle := styles.GetCategoryActiveStyle()
 
 	all := "全部"
 	if m.currentFilter == FilterAll {
@@ -593,12 +673,12 @@ func (m Model) renderScanning() string {
 	frame := spinner[m.frame%len(spinner)]
 
 	text := fmt.Sprintf("%s 正在扫描系统命令...", frame)
-	return styles.Spinner.Render(text)
+	return styles.GetSpinnerStyle().Render(text)
 }
 
 // renderStatusBar 渲染状态栏
 func (m Model) renderStatusBar() string {
-	left := "↓↑:导航  Enter:详情  /:搜索  r:刷新  ?:帮助"
+	left := "↓↑:导航  Enter:详情  /:搜索  r:刷新  ?:帮助  Ctrl+T:切换主题"
 	right := ""
 
 	if m.searchInput != "" {
@@ -611,9 +691,10 @@ func (m Model) renderStatusBar() string {
 		right = m.statusMsg
 	}
 
-	statusBar := styles.HelpText.Width(m.width - 4).Render(left)
+	theme := styles.GetCurrentTheme()
+	statusBar := styles.GetHelpTextStyle().Width(m.width - 4).Render(left)
 	if right != "" {
-		statusBar += lipgloss.NewStyle().Foreground(styles.MutedColor).Render("  " + right)
+		statusBar += lipgloss.NewStyle().Foreground(theme.Muted).Render("  " + right)
 	}
 
 	return statusBar
@@ -622,7 +703,7 @@ func (m Model) renderStatusBar() string {
 // renderDetailView 渲染详情视图
 func (m Model) renderDetailView() string {
 	if m.selectedCmd == nil {
-		return styles.Error.Render("未选择命令")
+		return styles.GetErrorStyle().Render("未选择命令")
 	}
 
 	var b strings.Builder
@@ -630,18 +711,18 @@ func (m Model) renderDetailView() string {
 	cmd := *m.selectedCmd
 
 	// 标题
-	title := styles.Title.Render(fmt.Sprintf("%s 命令详情", styles.Icons.Command))
+	title := styles.GetTitleStyle().Render(fmt.Sprintf("%s 命令详情", styles.Icons.Command))
 	b.WriteString(title)
 	b.WriteString("\n\n")
 
 	// 命令名
-	b.WriteString(styles.DetailLabel.Render(fmt.Sprintf("%s 命令名", styles.Icons.Command)))
-	b.WriteString(styles.DetailValue.Render(cmd.Name))
+	b.WriteString(styles.GetDetailLabelStyle().Render(fmt.Sprintf("%s 命令名", styles.Icons.Command)))
+	b.WriteString(styles.GetDetailValueStyle().Render(cmd.Name))
 	b.WriteString("\n\n")
 
 	// 完整路径
-	b.WriteString(styles.DetailLabel.Render(fmt.Sprintf("%s 路径", styles.Icons.Path)))
-	b.WriteString(styles.DetailValue.Render(cmd.Path))
+	b.WriteString(styles.GetDetailLabelStyle().Render(fmt.Sprintf("%s 路径", styles.Icons.Path)))
+	b.WriteString(styles.GetDetailValueStyle().Render(cmd.Path))
 	b.WriteString("\n\n")
 
 	// 文件大小
@@ -652,13 +733,13 @@ func (m Model) renderDetailView() string {
 	if cmd.Size > 1024*1024 {
 		size = fmt.Sprintf("%.1f MB", float64(cmd.Size)/(1024*1024))
 	}
-	b.WriteString(styles.DetailLabel.Render(fmt.Sprintf("%s 大小", styles.Icons.Size)))
-	b.WriteString(styles.DetailValue.Render(size))
+	b.WriteString(styles.GetDetailLabelStyle().Render(fmt.Sprintf("%s 大小", styles.Icons.Size)))
+	b.WriteString(styles.GetDetailValueStyle().Render(size))
 	b.WriteString("\n\n")
 
 	// 权限
-	b.WriteString(styles.DetailLabel.Render(fmt.Sprintf("%s 权限", styles.Icons.Mode)))
-	b.WriteString(styles.DetailValue.Render(cmd.Mode))
+	b.WriteString(styles.GetDetailLabelStyle().Render(fmt.Sprintf("%s 权限", styles.Icons.Mode)))
+	b.WriteString(styles.GetDetailValueStyle().Render(cmd.Mode))
 	b.WriteString("\n\n")
 
 	// 类型
@@ -668,22 +749,22 @@ func (m Model) renderDetailView() string {
 	} else if cmd.Type == "symlink" {
 		typeLabel = "符号链接"
 	}
-	b.WriteString(styles.DetailLabel.Render(fmt.Sprintf("%s 类型", styles.Icons.Type)))
-	b.WriteString(styles.DetailValue.Render(typeLabel))
+	b.WriteString(styles.GetDetailLabelStyle().Render(fmt.Sprintf("%s 类型", styles.Icons.Type)))
+	b.WriteString(styles.GetDetailValueStyle().Render(typeLabel))
 	b.WriteString("\n\n")
 
 	// 所属目录
-	b.WriteString(styles.DetailLabel.Render(fmt.Sprintf("%s 来源", styles.Icons.Directory)))
-	b.WriteString(styles.DetailValue.Render(cmd.SourceDir))
+	b.WriteString(styles.GetDetailLabelStyle().Render(fmt.Sprintf("%s 来源", styles.Icons.Directory)))
+	b.WriteString(styles.GetDetailValueStyle().Render(cmd.SourceDir))
 	b.WriteString("\n\n")
 
 	// 扫描时间
-	b.WriteString(styles.DetailLabel.Render(fmt.Sprintf("%s 扫描时间", styles.Icons.Clock)))
-	b.WriteString(styles.DetailValue.Render(cmd.ScannedAt.Format("2006-01-02 15:04:05")))
+	b.WriteString(styles.GetDetailLabelStyle().Render(fmt.Sprintf("%s 扫描时间", styles.Icons.Clock)))
+	b.WriteString(styles.GetDetailValueStyle().Render(cmd.ScannedAt.Format("2006-01-02 15:04:05")))
 	b.WriteString("\n\n")
 
 	// 操作提示
-	b.WriteString(styles.DimmedItem.Render("提示: 按 Enter 执行命令，Esc 返回列表"))
+	b.WriteString(styles.GetDimmedItemStyle().Render("提示: 按 Enter 执行命令，Esc 返回列表"))
 
 	return b.String()
 }
@@ -693,7 +774,7 @@ func (m Model) renderHelpView() string {
 	var b strings.Builder
 
 	// 标题
-	title := styles.Title.Render(fmt.Sprintf("%s 键盘快捷键", styles.Icons.Help))
+	title := styles.GetTitleStyle().Render(fmt.Sprintf("%s 键盘快捷键", styles.Icons.Help))
 	b.WriteString(title)
 	b.WriteString("\n\n")
 
@@ -710,16 +791,17 @@ func (m Model) renderHelpView() string {
 		{"1", "显示全部命令"},
 		{"2", "仅显示外部命令"},
 		{"3", "仅显示内置命令"},
+		{"Ctrl+T", "切换主题 (浅色/暗色)"},
 	}
 
 	for _, row := range help {
-		key := styles.CategoryActive.Width(15).Render(row[0])
-		desc := styles.DetailValue.Render(row[1])
+		key := styles.GetCategoryActiveStyle().Width(20).Render(row[0])
+		desc := styles.GetDetailValueStyle().Render(row[1])
 		b.WriteString(key + " " + desc + "\n\n")
 	}
 
 	b.WriteString("\n")
-	b.WriteString(styles.DimmedItem.Render("按 Esc 或 q 返回"))
+	b.WriteString(styles.GetDimmedItemStyle().Render("按 Esc 或 q 返回"))
 
 	return b.String()
 }

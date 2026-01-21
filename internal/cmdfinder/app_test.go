@@ -532,3 +532,197 @@ func TestMoveCursor_AutoScroll(t *testing.T) {
 		t.Errorf("expected scroll to be 0, got scroll=%d, cursor=%d", model.scroll, model.cursor)
 	}
 }
+
+// TestThemeMode_String 测试主题模式字符串表示
+func TestThemeMode_String(t *testing.T) {
+	if ThemeLight.String() != "light" {
+		t.Errorf("expected 'light', got '%s'", ThemeLight.String())
+	}
+
+	if ThemeDark.String() != "dark" {
+		t.Errorf("expected 'dark', got '%s'", ThemeDark.String())
+	}
+}
+
+// TestThemeMode_SetFromString 测试从字符串设置主题模式
+func TestThemeMode_SetFromString(t *testing.T) {
+	var mode ThemeMode
+
+	mode.SetFromString("dark")
+	if mode != ThemeDark {
+		t.Errorf("expected ThemeDark, got %v", mode)
+	}
+
+	mode.SetFromString("light")
+	if mode != ThemeLight {
+		t.Errorf("expected ThemeLight, got %v", mode)
+	}
+
+	mode.SetFromString("invalid")
+	if mode != ThemeLight {
+		t.Errorf("expected default ThemeLight for invalid input, got %v", mode)
+	}
+}
+
+// TestUpdate_KeyMsg_CtrlT_TogglesTheme 测试 Ctrl+T 切换主题
+func TestUpdate_KeyMsg_CtrlT_TogglesTheme(t *testing.T) {
+	// 重置为浅色主题
+	styles.SetTheme("light")
+	model := NewModel()
+
+	// 初始应该是浅色主题
+	if model.themeMode != ThemeLight {
+		t.Errorf("expected initial theme to be ThemeLight, got %v", model.themeMode)
+	}
+
+	// 发送 Ctrl+T 消息
+	msg := tea.KeyMsg{Type: tea.KeyCtrlT}
+	newModel, _ := model.Update(msg)
+	newModelTyped := newModel.(Model)
+
+	// 切换后应该是暗色主题
+	if newModelTyped.themeMode != ThemeDark {
+		t.Errorf("expected theme to be ThemeDark after toggle, got %v", newModelTyped.themeMode)
+	}
+
+	// 验证 styles 主题也切换了
+	currentTheme := styles.GetCurrentTheme()
+	if currentTheme.Name != "dark" {
+		t.Errorf("expected styles theme to be 'dark', got '%s'", currentTheme.Name)
+	}
+
+	// 再次切换
+	newModel2, _ := newModelTyped.Update(msg)
+	newModel2Typed := newModel2.(Model)
+
+	if newModel2Typed.themeMode != ThemeLight {
+		t.Errorf("expected theme to be ThemeLight after second toggle, got %v", newModel2Typed.themeMode)
+	}
+}
+
+// TestUpdate_KeyMsg_Down_MovesCursor 测试 ↓ 键移动光标
+func TestUpdate_KeyMsg_Down_MovesCursor(t *testing.T) {
+	model := NewModel()
+	model.commands = []scanner.CommandInfo{
+		{Name: "test1", Path: "/bin/test1", Type: "executable"},
+		{Name: "test2", Path: "/bin/test2", Type: "executable"},
+	}
+	model.filtered = model.commands
+
+	msg := tea.KeyMsg{Type: tea.KeyDown}
+	newModel, _ := model.Update(msg)
+
+	newModelTyped := newModel.(Model)
+	if newModelTyped.cursor != 1 {
+		t.Errorf("expected cursor to be 1, got %d", newModelTyped.cursor)
+	}
+}
+
+// TestUpdate_KeyMsg_Up_MovesCursor 测试 ↑ 键移动光标
+func TestUpdate_KeyMsg_Up_MovesCursor(t *testing.T) {
+	model := NewModel()
+	model.commands = []scanner.CommandInfo{
+		{Name: "test1", Path: "/bin/test1", Type: "executable"},
+		{Name: "test2", Path: "/bin/test2", Type: "executable"},
+	}
+	model.filtered = model.commands
+	model.cursor = 1
+
+	msg := tea.KeyMsg{Type: tea.KeyUp}
+	newModel, _ := model.Update(msg)
+
+	newModelTyped := newModel.(Model)
+	if newModelTyped.cursor != 0 {
+		t.Errorf("expected cursor to be 0, got %d", newModelTyped.cursor)
+	}
+}
+
+// TestUpdate_KeyMsg_Enter_ShowsDetail 测试 Enter 键显示详情
+func TestUpdate_KeyMsg_Enter_ShowsDetail(t *testing.T) {
+	model := NewModel()
+	model.commands = []scanner.CommandInfo{
+		{Name: "test1", Path: "/bin/test1", Type: "executable"},
+	}
+	model.filtered = model.commands
+	model.cursor = 0
+
+	msg := tea.KeyMsg{Type: tea.KeyEnter}
+	newModel, _ := model.Update(msg)
+
+	newModelTyped := newModel.(Model)
+	if newModelTyped.currentView != ViewDetailView {
+		t.Errorf("expected view to be DetailView, got %d", newModelTyped.currentView)
+	}
+
+	if newModelTyped.selectedCmd == nil {
+		t.Error("expected selectedCmd to be set")
+	}
+}
+
+// TestUpdate_KeyMsg_Esc_ReturnsToList 测试 Esc 键返回列表
+func TestUpdate_KeyMsg_Esc_ReturnsToList(t *testing.T) {
+	model := NewModel()
+	model.currentView = ViewDetailView
+
+	msg := tea.KeyMsg{Type: tea.KeyEsc}
+	newModel, _ := model.Update(msg)
+
+	newModelTyped := newModel.(Model)
+	if newModelTyped.currentView != ViewListView {
+		t.Errorf("expected view to be ListView, got %d", newModelTyped.currentView)
+	}
+}
+
+// TestUpdate_KeyMsg_l_ShowsDetail 测试 l 键显示详情
+func TestUpdate_KeyMsg_l_ShowsDetail(t *testing.T) {
+	model := NewModel()
+	model.commands = []scanner.CommandInfo{
+		{Name: "test1", Path: "/bin/test1", Type: "executable"},
+	}
+	model.filtered = model.commands
+
+	msg := tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'l'}}
+	newModel, _ := model.Update(msg)
+
+	newModelTyped := newModel.(Model)
+	if newModelTyped.currentView != ViewDetailView {
+		t.Errorf("expected view to be DetailView, got %d", newModelTyped.currentView)
+	}
+}
+
+// TestView_ContainsThemeToggleHint 测试视图包含主题切换提示
+func TestView_ContainsThemeToggleHint(t *testing.T) {
+	styles.SetTheme("light")
+	model := NewModel()
+
+	view := model.View()
+	if !contains(view, "Ctrl+T") {
+		t.Error("expected view to contain 'Ctrl+T' hint")
+	}
+
+	if !contains(view, "切换主题") {
+		t.Error("expected view to contain '切换主题' text")
+	}
+}
+
+// TestHelpView_ContainsThemeToggle 测试帮助视图包含主题切换说明
+func TestHelpView_ContainsThemeToggle(t *testing.T) {
+	styles.SetTheme("light")
+	model := NewModel()
+	model.currentView = ViewHelpView
+
+	view := model.renderHelpView()
+	if !contains(view, "Ctrl+T") {
+		t.Error("expected help view to contain 'Ctrl+T'")
+	}
+}
+
+// contains 检查字符串是否包含子字符串
+func contains(s, substr string) bool {
+	for i := 0; i <= len(s)-len(substr); i++ {
+		if s[i:i+len(substr)] == substr {
+			return true
+		}
+	}
+	return false
+}

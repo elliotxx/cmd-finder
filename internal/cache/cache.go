@@ -23,6 +23,7 @@ type CacheData struct {
 	ScannedAt time.Time              `json:"scanned_at"`
 	Commands  []scanner.CommandInfo  `json:"commands"`
 	Builtins  []string               `json:"builtins"`
+	Theme     string                 `json:"theme"`
 }
 
 // Cache 缓存管理器
@@ -92,6 +93,34 @@ func (c *Cache) Save(commands []scanner.CommandInfo, builtins []string) error {
 		Builtins:  builtins,
 	}
 
+	// 如果已有缓存数据，保留主题设置
+	if c.data != nil && c.data.Theme != "" {
+		cacheData.Theme = c.data.Theme
+	}
+
+	return c.saveData(cacheData)
+}
+
+// SaveTheme 保存主题设置
+func (c *Cache) SaveTheme(theme string) error {
+	cacheData := CacheData{
+		Version:   cacheVersion,
+		ScannedAt: time.Now(),
+	}
+
+	// 如果已有缓存数据，保留命令信息
+	if c.data != nil {
+		cacheData.Commands = c.data.Commands
+		cacheData.Builtins = c.data.Builtins
+		cacheData.ScannedAt = c.data.ScannedAt
+	}
+
+	cacheData.Theme = theme
+	return c.saveData(cacheData)
+}
+
+// saveData 内部保存函数
+func (c *Cache) saveData(cacheData CacheData) error {
 	// 序列化为 JSON
 	data, err := json.MarshalIndent(cacheData, "", "  ")
 	if err != nil {
@@ -140,4 +169,12 @@ func (c *Cache) GetScannedAt() time.Time {
 // GetCachePath 获取缓存文件路径
 func (c *Cache) GetCachePath() string {
 	return c.cachePath
+}
+
+// GetTheme 获取主题设置
+func (c *Cache) GetTheme() string {
+	if c.data != nil {
+		return c.data.Theme
+	}
+	return ""
 }

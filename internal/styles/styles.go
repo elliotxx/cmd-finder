@@ -1,8 +1,110 @@
 package styles
 
 import (
+	"sync"
+
 	"github.com/charmbracelet/lipgloss"
 )
+
+// Theme 主题配置
+type Theme struct {
+	Name          string
+	Foreground    lipgloss.Color
+	Background    lipgloss.Color
+	SelectedBg    lipgloss.Color
+	SelectedFg    lipgloss.Color
+	Highlight     lipgloss.Color
+	Accent        lipgloss.Color
+	Border        lipgloss.Color
+	Muted         lipgloss.Color
+	Secondary     lipgloss.Color
+	Description   string
+}
+
+// 主题状态管理
+var (
+	currentTheme Theme
+	themeMu      sync.RWMutex
+	themeName    string = "light" // 默认浅色主题
+)
+
+// LightTheme 浅色主题
+var LightTheme = Theme{
+	Name:        "light",
+	Foreground:  lipgloss.Color("#1A1A1A"),  // 深灰文字
+	Background:  lipgloss.Color("#FFFFFF"),  // 纯白背景
+	SelectedBg:  lipgloss.Color("#E8E8E8"),  // 浅灰选中背景
+	SelectedFg:  lipgloss.Color("#000000"),  // 黑色选中文字
+	Highlight:   lipgloss.Color("#0066CC"),  // 蓝色高亮
+	Accent:      lipgloss.Color("#FF6B6B"),  // 珊瑚红强调
+	Border:      lipgloss.Color("#CCCCCC"),  // 灰色边框
+	Muted:       lipgloss.Color("#888888"),  // 灰色暗淡文字
+	Secondary:   lipgloss.Color("#7B68EE"),  // 紫色次要色
+	Description: "浅色主题 - 默认",
+}
+
+// DarkTheme 暗色主题
+var DarkTheme = Theme{
+	Name:        "dark",
+	Foreground:  lipgloss.Color("#E0E0E0"),  // 浅灰白文字
+	Background:  lipgloss.Color("#1E1E1E"),  // 深灰背景
+	SelectedBg:  lipgloss.Color("#333333"),  // 中灰选中背景
+	SelectedFg:  lipgloss.Color("#FFFFFF"),  // 白色选中文字
+	Highlight:   lipgloss.Color("#4DA6FF"),  // 亮蓝高亮
+	Accent:      lipgloss.Color("#FF8A8A"),  // 浅红强调
+	Border:      lipgloss.Color("#444444"),  // 深灰边框
+	Muted:       lipgloss.Color("#777777"),  // 灰色暗淡文字
+	Secondary:   lipgloss.Color("#9370DB"),  // 紫色次要色
+	Description: "暗色主题",
+}
+
+// GetCurrentTheme 获取当前主题
+func GetCurrentTheme() Theme {
+	themeMu.RLock()
+	defer themeMu.RUnlock()
+	return currentTheme
+}
+
+// ToggleTheme 切换主题，返回新主题
+func ToggleTheme() Theme {
+	themeMu.Lock()
+	defer themeMu.Unlock()
+
+	if themeName == "light" {
+		themeName = "dark"
+		currentTheme = DarkTheme
+	} else {
+		themeName = "light"
+		currentTheme = LightTheme
+	}
+
+	return currentTheme
+}
+
+// SetTheme 设置指定主题
+func SetTheme(name string) {
+	themeMu.Lock()
+	defer themeMu.Unlock()
+
+	themeName = name
+	if name == "dark" {
+		currentTheme = DarkTheme
+	} else {
+		currentTheme = LightTheme
+	}
+}
+
+// GetThemeName 获取当前主题名称
+func GetThemeName() string {
+	themeMu.RLock()
+	defer themeMu.RUnlock()
+	return themeName
+}
+
+// init 初始化默认主题
+func init() {
+	currentTheme = LightTheme
+}
 
 // Colors 定义颜色方案
 var (
@@ -159,4 +261,148 @@ var Icons = Icon{
 	Type:      "🏷️ ",
 	Clock:     "🕐",
 	Command:   "💻",
+}
+
+// Theme-aware style functions
+
+// GetTitleStyle 获取标题样式
+func GetTitleStyle() lipgloss.Style {
+	theme := GetCurrentTheme()
+	return lipgloss.NewStyle().
+		Bold(true).
+		Foreground(theme.Highlight).
+		Padding(0, 1)
+}
+
+// GetHeaderStyle 获取头部样式
+func GetHeaderStyle() lipgloss.Style {
+	theme := GetCurrentTheme()
+	return lipgloss.NewStyle().
+		Foreground(theme.Secondary).
+		Bold(true).
+		Padding(0, 1)
+}
+
+// GetBorderStyle 获取边框样式
+func GetBorderStyle() lipgloss.Style {
+	theme := GetCurrentTheme()
+	return lipgloss.NewStyle().
+		Foreground(theme.Border).
+		Bold(true)
+}
+
+// GetSearchBoxStyle 获取搜索框样式
+func GetSearchBoxStyle() lipgloss.Style {
+	theme := GetCurrentTheme()
+	return lipgloss.NewStyle().
+		Foreground(theme.Foreground).
+		Background(theme.SelectedBg).
+		Padding(0, 1)
+}
+
+// GetSearchActiveStyle 获取激活的搜索框样式
+func GetSearchActiveStyle() lipgloss.Style {
+	theme := GetCurrentTheme()
+	return lipgloss.NewStyle().
+		Foreground(theme.Accent).
+		Background(theme.Background).
+		Padding(0, 1).
+		Bold(true)
+}
+
+// GetNormalItemStyle 获取普通列表项样式
+func GetNormalItemStyle() lipgloss.Style {
+	theme := GetCurrentTheme()
+	return lipgloss.NewStyle().
+		Foreground(theme.Foreground).
+		Padding(0, 1)
+}
+
+// GetSelectedItemStyle 获取选中的列表项样式
+func GetSelectedItemStyle() lipgloss.Style {
+	theme := GetCurrentTheme()
+	return lipgloss.NewStyle().
+		Foreground(theme.SelectedFg).
+		Background(theme.SelectedBg).
+		Padding(0, 1).
+		Bold(true)
+}
+
+// GetDimmedItemStyle 获取暗淡的列表项样式
+func GetDimmedItemStyle() lipgloss.Style {
+	theme := GetCurrentTheme()
+	return lipgloss.NewStyle().
+		Foreground(theme.Muted).
+		Padding(0, 1)
+}
+
+// GetCategoryLabelStyle 获取分类标签样式
+func GetCategoryLabelStyle() lipgloss.Style {
+	theme := GetCurrentTheme()
+	return lipgloss.NewStyle().
+		Foreground(theme.Highlight).
+		Padding(0, 1)
+}
+
+// GetCategoryActiveStyle 获取激活的分类样式
+func GetCategoryActiveStyle() lipgloss.Style {
+	theme := GetCurrentTheme()
+	return lipgloss.NewStyle().
+		Foreground(theme.Accent).
+		Background(theme.SelectedBg).
+		Padding(0, 1).
+		Bold(true)
+}
+
+// GetHelpTextStyle 获取帮助文本样式
+func GetHelpTextStyle() lipgloss.Style {
+	theme := GetCurrentTheme()
+	return lipgloss.NewStyle().
+		Foreground(theme.Muted).
+		Padding(0, 1)
+}
+
+// GetDetailLabelStyle 获取详情标签样式
+func GetDetailLabelStyle() lipgloss.Style {
+	theme := GetCurrentTheme()
+	return lipgloss.NewStyle().
+		Foreground(theme.Highlight).
+		Bold(true).
+		Width(15)
+}
+
+// GetDetailValueStyle 获取详情值样式
+func GetDetailValueStyle() lipgloss.Style {
+	theme := GetCurrentTheme()
+	return lipgloss.NewStyle().
+		Foreground(theme.Foreground)
+}
+
+// GetSpinnerStyle 获取加载动画样式
+func GetSpinnerStyle() lipgloss.Style {
+	theme := GetCurrentTheme()
+	return lipgloss.NewStyle().
+		Foreground(theme.Highlight)
+}
+
+// GetCountStyle 获取计数样式
+func GetCountStyle() lipgloss.Style {
+	theme := GetCurrentTheme()
+	return lipgloss.NewStyle().
+		Foreground(theme.Muted).
+		Padding(0, 1)
+}
+
+// GetSuccessStyle 获取成功样式
+func GetSuccessStyle() lipgloss.Style {
+	return lipgloss.NewStyle().
+		Foreground(SuccessColor).
+		Bold(true)
+}
+
+// GetErrorStyle 获取错误样式
+func GetErrorStyle() lipgloss.Style {
+	return lipgloss.NewStyle().
+		Foreground(ErrorColor).
+		Bold(true)
 }
