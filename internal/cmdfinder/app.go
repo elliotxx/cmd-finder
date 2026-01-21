@@ -1,0 +1,725 @@
+package cmdfinder
+
+import (
+	"fmt"
+	"sort"
+	"strings"
+	"time"
+
+	tea "github.com/charmbracelet/bubbletea"
+	"github.com/charmbracelet/lipgloss"
+	"github.com/yym/cmdfinder/internal/cache"
+	"github.com/yym/cmdfinder/internal/scanner"
+	"github.com/yym/cmdfinder/internal/styles"
+)
+
+// View 视图类型
+type View int
+
+const (
+	ViewListView View = iota
+	ViewDetailView
+	ViewHelpView
+)
+
+// Filter 过滤器类型
+type Filter int
+
+const (
+	FilterAll Filter = iota
+	FilterExternal
+	FilterBuiltin
+)
+
+// Model 主模型
+type Model struct {
+	// 数据
+	commands      []scanner.CommandInfo
+	builtins      []string
+	filtered      []scanner.CommandInfo
+	cache         *cache.Cache
+
+	// UI 状态
+	currentView   View
+	currentFilter Filter
+	cursor        int
+	scroll        int
+	searchInput   string
+	searchFocus   bool
+	selectedCmd   *scanner.CommandInfo
+
+	// 扫描状态
+	scanning      bool
+	frame         int
+	opacity       float64
+
+	// 尺寸
+	width  int
+	height int
+
+	// 消息
+	statusMsg  string
+	statusTime time.Time
+	cacheTime  time.Time
+}
+
+// TickMsg 定时器消息
+type TickMsg time.Time
+
+// ScanCompleteMsg 扫描完成消息
+type ScanCompleteMsg struct {
+	Commands []scanner.CommandInfo
+	Builtins []string
+	Errors   []string
+}
+
+// ScanErrMsg 扫描错误消息
+type ScanErrMsg struct {
+	Error error
+}
+
+// CacheLoadedMsg 缓存加载完成消息
+type CacheLoadedMsg struct {
+	Commands  []scanner.CommandInfo
+	Builtins  []string
+	ScannedAt time.Time
+}
+
+// NewModel 创建新模型
+func NewModel() Model {
+	c, err := cache.NewCache()
+	if err != nil {
+		c = nil
+	}
+
+	return Model{
+		commands:      make([]scanner.CommandInfo, 0),
+		builtins:      make([]string, 0),
+		filtered:      make([]scanner.CommandInfo, 0),
+		cache:         c,
+		currentView:   ViewListView,
+		currentFilter: FilterAll,
+		cursor:        0,
+		scroll:        0,
+		searchInput:   "",
+		searchFocus:   false,
+		scanning:      false,
+		frame:         0,
+		opacity:       0.0,
+		width:         80,
+		height:        24,
+	}
+}
+
+// Init 初始化
+func (m Model) Init() tea.Cmd {
+	return tea.Batch(
+		tea.EnterAltScreen,
+		m.loadCacheOrScan(),
+		tea.Tick(time.Second/30, func(t time.Time) tea.Msg {
+			return TickMsg(t)
+		}),
+	)
+}
+
+// loadCacheOrScan 加载缓存或开始扫描
+func (m Model) loadCacheOrScan() tea.Cmd {
+	return func() tea.Msg {
+		if m.cache == nil {
+			return doScan()
+		}
+
+		data, err := m.cache.Load()
+		if err != nil || data == nil {
+			return doScan()
+		}
+
+		// 合并 builtins 到 commands
+		commands := mergeBuiltinsWithCommands(data.Commands, data.Builtins)
+
+		return CacheLoadedMsg{
+			Commands:  commands,
+			Builtins:  data.Builtins,
+			ScannedAt: data.ScannedAt,
+		}
+	}
+}
+
+// doScan 执行扫描
+func doScan() tea.Msg {
+	result, err := scanner.Scan()
+	if err != nil {
+		return ScanErrMsg{Error: err}
+	}
+	return ScanCompleteMsg{
+		Commands: result.Commands,
+		Builtins: result.Builtins,
+		Errors:   result.Errors,
+	}
+}
+
+// mergeBuiltinsWithCommands 合并内置命令到命令列表
+func mergeBuiltinsWithCommands(commands []scanner.CommandInfo, builtins []string) []scanner.CommandInfo {
+	result := make([]scanner.CommandInfo, 0, len(commands)+len(builtins))
+	result = append(result, commands...)
+
+	for _, builtin := range builtins {
+		cmd := scanner.CommandInfo{
+			Name:      builtin,
+			Path:      "(builtin)",
+			Size:      0,
+			Mode:      "-r-xr-xr-x",
+			Type:      "builtin",
+			SourceDir: "shell",
+			ScannedAt: time.Now(),
+		}
+		result = append(result, cmd)
+	}
+
+	// 按名称排序
+	sort.Slice(result, func(i, j int) bool {
+		return result[i].Name < result[j].Name
+	})
+
+	return result
+}
+
+// Update 更新
+func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+	switch msg := msg.(type) {
+	case tea.KeyMsg:
+		return m.handleKeyMsg(msg)
+
+	case tea.WindowSizeMsg:
+		m.width = msg.Width
+		m.height = msg.Height
+		return m, nil
+
+	case TickMsg:
+		m.frame++
+		if m.opacity < 1.0 {
+			m.opacity += 0.05
+			if m.opacity > 1.0 {
+				m.opacity = 1.0
+			}
+		}
+		return m, tea.Tick(time.Second/30, func(t time.Time) tea.Msg {
+			return TickMsg(t)
+		})
+
+	case ScanCompleteMsg:
+		m.scanning = false
+		m.commands = mergeBuiltinsWithCommands(msg.Commands, msg.Builtins)
+		m.applyFilter()
+
+		// 保存缓存
+		if m.cache != nil {
+			m.cache.Save(msg.Commands, msg.Builtins)
+		}
+
+		m.setStatus(fmt.Sprintf("扫描完成，找到 %d 个命令", len(m.commands)))
+		return m, nil
+
+	case CacheLoadedMsg:
+		m.commands = msg.Commands
+		m.builtins = msg.Builtins
+		m.cacheTime = msg.ScannedAt
+		m.applyFilter()
+		m.setStatus(fmt.Sprintf("从缓存加载 %d 个命令", len(m.commands)))
+		return m, nil
+
+	case ScanErrMsg:
+		m.scanning = false
+		m.setStatus(fmt.Sprintf("扫描错误: %v", msg.Error))
+		return m, nil
+	}
+
+	return m, nil
+}
+
+// handleKeyMsg 处理键盘消息
+func (m Model) handleKeyMsg(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
+	// 处理 Ctrl+C 退出
+	if msg.Type == tea.KeyCtrlC {
+		return m, tea.Quit
+	}
+
+	// 根据当前视图处理
+	switch m.currentView {
+	case ViewListView:
+		return m.handleListViewKeys(msg)
+	case ViewDetailView:
+		return m.handleDetailViewKeys(msg)
+	case ViewHelpView:
+		return m.handleHelpViewKeys(msg)
+	}
+
+	return m, nil
+}
+
+// handleListViewKeys 处理列表视图的键盘消息
+func (m Model) handleListViewKeys(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
+	switch msg.Type {
+	case tea.KeyCtrlC:
+		return m, tea.Quit
+
+	case tea.KeyEsc, tea.KeyCtrlQ:
+		if m.searchFocus {
+			m.searchFocus = false
+			m.searchInput = ""
+			m.applyFilter()
+			return m, nil
+		}
+		return m, tea.Quit
+
+	case tea.KeyCtrlU:
+		if m.searchFocus {
+			m.searchInput = ""
+			m.applyFilter()
+			return m, nil
+		}
+
+	case tea.KeyEnter:
+		if m.cursor < len(m.filtered) {
+			m.selectedCmd = &m.filtered[m.cursor]
+			m.currentView = ViewDetailView
+		}
+		return m, nil
+
+	case 'j', tea.KeyDown:
+		m.moveCursor(1)
+		return m, nil
+
+	case 'k', tea.KeyUp:
+		m.moveCursor(-1)
+		return m, nil
+
+	case tea.KeyRunes:
+		if m.searchFocus {
+			m.searchInput += string(msg.Runes)
+			m.applyFilter()
+			return m, nil
+		}
+
+		// 处理非搜索模式下的字符按键
+		if len(msg.Runes) > 0 {
+			switch msg.Runes[0] {
+			case 'q':
+				return m, tea.Quit
+			case '?':
+				m.currentView = ViewHelpView
+				return m, nil
+			case '/':
+				m.searchFocus = true
+				return m, nil
+			case 'r':
+				m.scanning = true
+				return m, func() tea.Msg {
+					return doScan()
+				}
+			case 'j':
+				m.moveCursor(1)
+				return m, nil
+			case 'k':
+				m.moveCursor(-1)
+				return m, nil
+			case '1':
+				m.currentFilter = FilterAll
+				m.applyFilter()
+				m.cursor = 0
+				m.scroll = 0
+				return m, nil
+			case '2':
+				m.currentFilter = FilterExternal
+				m.applyFilter()
+				m.cursor = 0
+				m.scroll = 0
+				return m, nil
+			case '3':
+				m.currentFilter = FilterBuiltin
+				m.applyFilter()
+				m.cursor = 0
+				m.scroll = 0
+				return m, nil
+			}
+		}
+	}
+
+	return m, nil
+}
+
+// handleDetailViewKeys 处理详情视图的键盘消息
+func (m Model) handleDetailViewKeys(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
+	switch msg.Type {
+	case tea.KeyCtrlC, tea.KeyEsc, tea.KeyCtrlQ, 'q':
+		m.currentView = ViewListView
+		return m, nil
+
+	case tea.KeyEnter:
+		if m.selectedCmd != nil {
+			return m, m.executeCommand(*m.selectedCmd)
+		}
+	}
+
+	return m, nil
+}
+
+// handleHelpViewKeys 处理帮助视图的键盘消息
+func (m Model) handleHelpViewKeys(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
+	switch msg.Type {
+	case tea.KeyCtrlC, tea.KeyEsc, tea.KeyCtrlQ, 'q', '?':
+		m.currentView = ViewListView
+		return m, nil
+	}
+
+	return m, nil
+}
+
+// moveCursor 移动光标
+func (m *Model) moveCursor(delta int) {
+	if len(m.filtered) == 0 {
+		return
+	}
+
+	m.cursor += delta
+	if m.cursor < 0 {
+		m.cursor = 0
+	} else if m.cursor >= len(m.filtered) {
+		m.cursor = len(m.filtered) - 1
+	}
+
+	// 自动滚动
+	visibleHeight := m.height - 8 // 减去头部、搜索框、分类、底部
+	if visibleHeight < 5 {
+		visibleHeight = 5
+	}
+
+	if m.cursor < m.scroll {
+		m.scroll = m.cursor
+	} else if m.cursor >= m.scroll+visibleHeight {
+		m.scroll = m.cursor - visibleHeight + 1
+	}
+}
+
+// applyFilter 应用当前过滤器
+func (m *Model) applyFilter() {
+	m.filtered = make([]scanner.CommandInfo, 0)
+
+	for _, cmd := range m.commands {
+		// 应用类型过滤
+		switch m.currentFilter {
+		case FilterExternal:
+			if cmd.Type == "builtin" {
+				continue
+			}
+		case FilterBuiltin:
+			if cmd.Type != "builtin" {
+				continue
+			}
+		}
+
+		// 应用搜索过滤
+		if m.searchInput != "" {
+			if !strings.Contains(strings.ToLower(cmd.Name), strings.ToLower(m.searchInput)) {
+				continue
+			}
+		}
+
+		m.filtered = append(m.filtered, cmd)
+	}
+
+	// 重置光标
+	m.cursor = 0
+	m.scroll = 0
+}
+
+// setStatus 设置状态消息
+func (m *Model) setStatus(msg string) {
+	m.statusMsg = msg
+	m.statusTime = time.Now()
+}
+
+// executeCommand 执行命令
+func (m Model) executeCommand(cmd scanner.CommandInfo) tea.Cmd {
+	return func() tea.Msg {
+		m.setStatus(fmt.Sprintf("正在执行: %s", cmd.Name))
+		return nil
+	}
+}
+
+// View 渲染
+func (m Model) View() string {
+	if m.width == 0 {
+		m.width = 80
+	}
+	if m.height == 0 {
+		m.height = 24
+	}
+
+	switch m.currentView {
+	case ViewDetailView:
+		return m.renderDetailView()
+	case ViewHelpView:
+		return m.renderHelpView()
+	default:
+		return m.renderListView()
+	}
+}
+
+// renderListView 渲染列表视图
+func (m Model) renderListView() string {
+	var b strings.Builder
+
+	// 标题栏
+	title := styles.Title.Render("🔍 Binary Command Finder")
+	if m.width > len(title)+20 {
+		title += lipgloss.NewStyle().Foreground(styles.MutedColor).Render(" [? 帮助]")
+	}
+	b.WriteString(title)
+	b.WriteString("\n\n")
+
+	// 搜索框
+	searchLabel := styles.CategoryLabel.Render("搜索:")
+	searchStyle := styles.SearchBox
+	if m.searchFocus {
+		searchStyle = styles.SearchActive
+	}
+	searchBox := searchStyle.Width(m.width - 20).Render(m.searchInput + "_")
+	if !m.searchFocus && m.searchInput == "" {
+		searchBox = styles.SearchBox.Width(m.width - 20).Render("(按 / 搜索)")
+	}
+	b.WriteString(searchLabel + " " + searchBox)
+	b.WriteString("\n\n")
+
+	// 分类统计栏
+	b.WriteString(m.renderCategoryBar())
+	b.WriteString("\n\n")
+
+	// 命令列表
+	visibleHeight := m.height - 10
+	if visibleHeight < 5 {
+		visibleHeight = 5
+	}
+
+	if m.scanning {
+		b.WriteString(m.renderScanning())
+	} else if len(m.filtered) == 0 {
+		b.WriteString(styles.DimmedItem.Render("没有找到命令"))
+	} else {
+		start := m.scroll
+		end := start + visibleHeight
+		if end > len(m.filtered) {
+			end = len(m.filtered)
+		}
+
+		for i := start; i < end; i++ {
+			cmd := m.filtered[i]
+			itemStyle := styles.NormalItem
+			if i == m.cursor {
+				itemStyle = styles.SelectedItem
+			}
+
+			// 获取图标
+			icon := styles.Icons.External
+			if cmd.Type == "builtin" {
+				icon = styles.Icons.Builtin
+			} else if cmd.Type == "symlink" {
+				icon = styles.Icons.Symlink
+			}
+
+			// 截断路径
+			path := cmd.Path
+			maxPathLen := m.width - 30
+			if len(path) > maxPathLen {
+				path = "..." + path[len(path)-maxPathLen+3:]
+			}
+
+			item := fmt.Sprintf("%s %-20s %s", icon, cmd.Name, path)
+			b.WriteString(itemStyle.Width(m.width - 4).Render(item))
+			b.WriteString("\n")
+		}
+	}
+
+	b.WriteString("\n")
+
+	// 底部状态栏
+	b.WriteString(m.renderStatusBar())
+
+	return b.String()
+}
+
+// renderCategoryBar 渲染分类栏
+func (m Model) renderCategoryBar() string {
+	externalCount := 0
+	builtinCount := 0
+	for _, cmd := range m.commands {
+		if cmd.Type == "builtin" {
+			builtinCount++
+		} else {
+			externalCount++
+		}
+	}
+
+	filterStyle := styles.CategoryLabel
+	activeStyle := styles.CategoryActive
+
+	all := "全部"
+	if m.currentFilter == FilterAll {
+		all = activeStyle.Render("□ 全部 " + fmt.Sprint(len(m.commands)))
+	} else {
+		all = filterStyle.Render("□ 全部 " + fmt.Sprint(len(m.commands)))
+	}
+
+	ext := "外部"
+	if m.currentFilter == FilterExternal {
+		ext = activeStyle.Render("□ 外部 " + fmt.Sprint(externalCount))
+	} else {
+		ext = filterStyle.Render("□ 外部 " + fmt.Sprint(externalCount))
+	}
+
+	bln := "内置"
+	if m.currentFilter == FilterBuiltin {
+		bln = activeStyle.Render("□ 内置 " + fmt.Sprint(builtinCount))
+	} else {
+		bln = filterStyle.Render("□ 内置 " + fmt.Sprint(builtinCount))
+	}
+
+	return lipgloss.JoinHorizontal(lipgloss.Top, all, "  ", ext, "  ", bln)
+}
+
+// renderScanning 渲染扫描中状态
+func (m Model) renderScanning() string {
+	spinner := []string{"⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"}
+	frame := spinner[m.frame%len(spinner)]
+
+	text := fmt.Sprintf("%s 正在扫描系统命令...", frame)
+	return styles.Spinner.Render(text)
+}
+
+// renderStatusBar 渲染状态栏
+func (m Model) renderStatusBar() string {
+	left := "↓↑:导航  Enter:详情  /:搜索  r:刷新  ?:帮助"
+	right := ""
+
+	if m.searchInput != "" {
+		right = fmt.Sprintf("匹配: %d", len(m.filtered))
+	} else if !m.cacheTime.IsZero() {
+		right = fmt.Sprintf("缓存: %s", m.cacheTime.Format("15:04:05"))
+	}
+
+	if !m.statusTime.IsZero() && time.Since(m.statusTime) < 5*time.Second {
+		right = m.statusMsg
+	}
+
+	statusBar := styles.HelpText.Width(m.width - 4).Render(left)
+	if right != "" {
+		statusBar += lipgloss.NewStyle().Foreground(styles.MutedColor).Render("  " + right)
+	}
+
+	return statusBar
+}
+
+// renderDetailView 渲染详情视图
+func (m Model) renderDetailView() string {
+	if m.selectedCmd == nil {
+		return styles.Error.Render("未选择命令")
+	}
+
+	var b strings.Builder
+
+	cmd := *m.selectedCmd
+
+	// 标题
+	title := styles.Title.Render(fmt.Sprintf("%s 命令详情", styles.Icons.Command))
+	b.WriteString(title)
+	b.WriteString("\n\n")
+
+	// 命令名
+	b.WriteString(styles.DetailLabel.Render(fmt.Sprintf("%s 命令名", styles.Icons.Command)))
+	b.WriteString(styles.DetailValue.Render(cmd.Name))
+	b.WriteString("\n\n")
+
+	// 完整路径
+	b.WriteString(styles.DetailLabel.Render(fmt.Sprintf("%s 路径", styles.Icons.Path)))
+	b.WriteString(styles.DetailValue.Render(cmd.Path))
+	b.WriteString("\n\n")
+
+	// 文件大小
+	size := fmt.Sprintf("%d bytes", cmd.Size)
+	if cmd.Size > 1024 {
+		size = fmt.Sprintf("%.1f KB", float64(cmd.Size)/1024)
+	}
+	if cmd.Size > 1024*1024 {
+		size = fmt.Sprintf("%.1f MB", float64(cmd.Size)/(1024*1024))
+	}
+	b.WriteString(styles.DetailLabel.Render(fmt.Sprintf("%s 大小", styles.Icons.Size)))
+	b.WriteString(styles.DetailValue.Render(size))
+	b.WriteString("\n\n")
+
+	// 权限
+	b.WriteString(styles.DetailLabel.Render(fmt.Sprintf("%s 权限", styles.Icons.Mode)))
+	b.WriteString(styles.DetailValue.Render(cmd.Mode))
+	b.WriteString("\n\n")
+
+	// 类型
+	typeLabel := "可执行文件"
+	if cmd.Type == "builtin" {
+		typeLabel = "Shell 内置命令"
+	} else if cmd.Type == "symlink" {
+		typeLabel = "符号链接"
+	}
+	b.WriteString(styles.DetailLabel.Render(fmt.Sprintf("%s 类型", styles.Icons.Type)))
+	b.WriteString(styles.DetailValue.Render(typeLabel))
+	b.WriteString("\n\n")
+
+	// 所属目录
+	b.WriteString(styles.DetailLabel.Render(fmt.Sprintf("%s 来源", styles.Icons.Directory)))
+	b.WriteString(styles.DetailValue.Render(cmd.SourceDir))
+	b.WriteString("\n\n")
+
+	// 扫描时间
+	b.WriteString(styles.DetailLabel.Render(fmt.Sprintf("%s 扫描时间", styles.Icons.Clock)))
+	b.WriteString(styles.DetailValue.Render(cmd.ScannedAt.Format("2006-01-02 15:04:05")))
+	b.WriteString("\n\n")
+
+	// 操作提示
+	b.WriteString(styles.DimmedItem.Render("提示: 按 Enter 执行命令，Esc 返回列表"))
+
+	return b.String()
+}
+
+// renderHelpView 渲染帮助视图
+func (m Model) renderHelpView() string {
+	var b strings.Builder
+
+	// 标题
+	title := styles.Title.Render(fmt.Sprintf("%s 键盘快捷键", styles.Icons.Help))
+	b.WriteString(title)
+	b.WriteString("\n\n")
+
+	// 快捷键表格
+	help := [][]string{
+		{"j / ↓", "向下移动"},
+		{"k / ↑", "向上移动"},
+		{"Enter / l", "查看详情 / 执行命令"},
+		{"Esc / q", "返回 / 退出"},
+		{"/", "聚焦搜索框"},
+		{"Ctrl+U", "清除搜索"},
+		{"r", "刷新扫描"},
+		{"?", "显示此帮助"},
+		{"1", "显示全部命令"},
+		{"2", "仅显示外部命令"},
+		{"3", "仅显示内置命令"},
+	}
+
+	for _, row := range help {
+		key := styles.CategoryActive.Width(15).Render(row[0])
+		desc := styles.DetailValue.Render(row[1])
+		b.WriteString(key + " " + desc + "\n\n")
+	}
+
+	b.WriteString("\n")
+	b.WriteString(styles.DimmedItem.Render("按 Esc 或 q 返回"))
+
+	return b.String()
+}

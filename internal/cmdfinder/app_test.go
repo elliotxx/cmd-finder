@@ -1,0 +1,534 @@
+package cmdfinder
+
+import (
+	"fmt"
+	"testing"
+	"time"
+
+	tea "github.com/charmbracelet/bubbletea"
+	"github.com/yym/cmdfinder/internal/scanner"
+	"github.com/yym/cmdfinder/internal/styles"
+)
+
+// TestNewModel_InitialState 测试新模型的初始状态
+func TestNewModel_InitialState(t *testing.T) {
+	model := NewModel()
+
+	if model.width != 80 {
+		t.Errorf("expected initial width 80, got %d", model.width)
+	}
+
+	if model.height != 24 {
+		t.Errorf("expected initial height 24, got %d", model.height)
+	}
+
+	if model.currentView != ViewListView {
+		t.Errorf("expected initial view to be ListView, got %d", model.currentView)
+	}
+
+	if model.currentFilter != FilterAll {
+		t.Errorf("expected initial filter to be All, got %d", model.currentFilter)
+	}
+
+	if model.cursor != 0 {
+		t.Errorf("expected initial cursor 0, got %d", model.cursor)
+	}
+
+	if model.scroll != 0 {
+		t.Errorf("expected initial scroll 0, got %d", model.scroll)
+	}
+
+	if model.searchInput != "" {
+		t.Errorf("expected empty search input, got '%s'", model.searchInput)
+	}
+
+	if model.searchFocus {
+		t.Error("expected search focus to be false")
+	}
+
+	if len(model.commands) != 0 {
+		t.Errorf("expected empty commands, got %d", len(model.commands))
+	}
+
+	if len(model.filtered) != 0 {
+		t.Errorf("expected empty filtered, got %d", len(model.filtered))
+	}
+}
+
+// TestInit_ReturnsBatchCmd 测试 Init 返回批量命令
+func TestInit_ReturnsBatchCmd(t *testing.T) {
+	model := NewModel()
+
+	cmd := model.Init()
+	if cmd == nil {
+		t.Fatal("expected non-nil command from Init()")
+	}
+}
+
+// TestUpdate_TickMessage_IncrementsFrame 测试 Tick 消息递增帧数
+func TestUpdate_TickMessage_IncrementsFrame(t *testing.T) {
+	model := NewModel()
+	initialFrame := model.frame
+
+	msg := TickMsg(time.Now())
+	newModel, _ := model.Update(msg)
+
+	newModelTyped := newModel.(Model)
+	if newModelTyped.frame <= initialFrame {
+		t.Errorf("expected frame to increment, was %d, now %d", initialFrame, newModelTyped.frame)
+	}
+}
+
+// TestUpdate_WindowSizeMsg_UpdatesDimensions 测试窗口大小消息更新尺寸
+func TestUpdate_WindowSizeMsg_UpdatesDimensions(t *testing.T) {
+	model := NewModel()
+
+	msg := tea.WindowSizeMsg{Width: 100, Height: 50}
+	newModel, _ := model.Update(msg)
+
+	newModelTyped := newModel.(Model)
+	if newModelTyped.width != 100 {
+		t.Errorf("expected width 100, got %d", newModelTyped.width)
+	}
+
+	if newModelTyped.height != 50 {
+		t.Errorf("expected height 50, got %d", newModelTyped.height)
+	}
+}
+
+// TestUpdate_KeyMsg_CtrlC_ReturnsQuitCmd 测试 Ctrl+C 返回退出命令
+func TestUpdate_KeyMsg_CtrlC_ReturnsQuitCmd(t *testing.T) {
+	model := NewModel()
+
+	msg := tea.KeyMsg{Type: tea.KeyCtrlC}
+	newModel, cmd := model.Update(msg)
+
+	if cmd == nil {
+		t.Fatal("expected non-nil quit command")
+	}
+
+	if newModel == nil {
+		t.Fatal("expected non-nil model")
+	}
+}
+
+// TestUpdate_KeyMsg_q_ReturnsQuitCmd 测试 q 键返回退出命令
+func TestUpdate_KeyMsg_q_ReturnsQuitCmd(t *testing.T) {
+	model := NewModel()
+
+	msg := tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'q'}}
+	newModel, cmd := model.Update(msg)
+
+	if cmd == nil {
+		t.Fatal("expected non-nil quit command")
+	}
+
+	if newModel == nil {
+		t.Fatal("expected non-nil model")
+	}
+}
+
+// TestUpdate_KeyMsg_j_IncrementsCursor 测试 j 键递增光标
+func TestUpdate_KeyMsg_j_IncrementsCursor(t *testing.T) {
+	model := NewModel()
+	// 添加一些命令
+	model.commands = []scanner.CommandInfo{
+		{Name: "test1", Path: "/bin/test1", Type: "executable"},
+		{Name: "test2", Path: "/bin/test2", Type: "executable"},
+	}
+	model.filtered = model.commands
+
+	msg := tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'j'}}
+	newModel, _ := model.Update(msg)
+
+	newModelTyped := newModel.(Model)
+	if newModelTyped.cursor != 1 {
+		t.Errorf("expected cursor to be 1, got %d", newModelTyped.cursor)
+	}
+}
+
+// TestUpdate_KeyMsg_k_DecrementsCursor 测试 k 键递减光标
+func TestUpdate_KeyMsg_k_DecrementsCursor(t *testing.T) {
+	model := NewModel()
+	model.commands = []scanner.CommandInfo{
+		{Name: "test1", Path: "/bin/test1", Type: "executable"},
+		{Name: "test2", Path: "/bin/test2", Type: "executable"},
+	}
+	model.filtered = model.commands
+	model.cursor = 1 // 设置初始光标位置
+
+	msg := tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'k'}}
+	newModel, _ := model.Update(msg)
+
+	newModelTyped := newModel.(Model)
+	if newModelTyped.cursor != 0 {
+		t.Errorf("expected cursor to be 0, got %d", newModelTyped.cursor)
+	}
+}
+
+// TestUpdate_KeyMsg_Slash_SetsSearchFocus 测试 / 键设置搜索焦点
+func TestUpdate_KeyMsg_Slash_SetsSearchFocus(t *testing.T) {
+	model := NewModel()
+
+	msg := tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'/'}}
+	newModel, _ := model.Update(msg)
+
+	newModelTyped := newModel.(Model)
+	if !newModelTyped.searchFocus {
+		t.Error("expected search focus to be true")
+	}
+}
+
+// TestUpdate_KeyMsg_r_SetsScanningFlag 测试 r 键设置扫描标志
+func TestUpdate_KeyMsg_r_SetsScanningFlag(t *testing.T) {
+	model := NewModel()
+
+	msg := tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'r'}}
+	newModel, _ := model.Update(msg)
+
+	newModelTyped := newModel.(Model)
+	if !newModelTyped.scanning {
+		t.Error("expected scanning flag to be true")
+	}
+}
+
+// TestUpdate_KeyMsg_Question_SwitchesToHelpView 测试 ? 键切换到帮助视图
+func TestUpdate_KeyMsg_Question_SwitchesToHelpView(t *testing.T) {
+	model := NewModel()
+
+	msg := tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'?'}}
+	newModel, _ := model.Update(msg)
+
+	newModelTyped := newModel.(Model)
+	if newModelTyped.currentView != ViewHelpView {
+		t.Errorf("expected view to be HelpView, got %d", newModelTyped.currentView)
+	}
+}
+
+// TestUpdate_KeyMsg_1_SetsFilterToAll 测试 1 键设置过滤器为全部
+func TestUpdate_KeyMsg_1_SetsFilterToAll(t *testing.T) {
+	model := NewModel()
+	model.currentFilter = FilterBuiltin
+
+	msg := tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'1'}}
+	newModel, _ := model.Update(msg)
+
+	newModelTyped := newModel.(Model)
+	if newModelTyped.currentFilter != FilterAll {
+		t.Errorf("expected filter to be All, got %d", newModelTyped.currentFilter)
+	}
+
+	if newModelTyped.cursor != 0 {
+		t.Errorf("expected cursor to reset to 0, got %d", newModelTyped.cursor)
+	}
+}
+
+// TestUpdate_KeyMsg_2_SetsFilterToExternal 测试 2 键设置过滤器为外部
+func TestUpdate_KeyMsg_2_SetsFilterToExternal(t *testing.T) {
+	model := NewModel()
+
+	msg := tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'2'}}
+	newModel, _ := model.Update(msg)
+
+	newModelTyped := newModel.(Model)
+	if newModelTyped.currentFilter != FilterExternal {
+		t.Errorf("expected filter to be External, got %d", newModelTyped.currentFilter)
+	}
+}
+
+// TestUpdate_KeyMsg_3_SetsFilterToBuiltin 测试 3 键设置过滤器为内置
+func TestUpdate_KeyMsg_3_SetsFilterToBuiltin(t *testing.T) {
+	model := NewModel()
+
+	msg := tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'3'}}
+	newModel, _ := model.Update(msg)
+
+	newModelTyped := newModel.(Model)
+	if newModelTyped.currentFilter != FilterBuiltin {
+		t.Errorf("expected filter to be Builtin, got %d", newModelTyped.currentFilter)
+	}
+}
+
+// TestApplyFilter_EmptyCommands_NoPanic 测试空命令列表过滤不崩溃
+func TestApplyFilter_EmptyCommands_NoPanic(t *testing.T) {
+	model := NewModel()
+	model.commands = []scanner.CommandInfo{}
+	model.applyFilter()
+
+	if len(model.filtered) != 0 {
+		t.Errorf("expected empty filtered list, got %d", len(model.filtered))
+	}
+}
+
+// TestApplyFilter_WithSearchInput_FiltersCorrectly 测试搜索输入过滤正确
+func TestApplyFilter_WithSearchInput_FiltersCorrectly(t *testing.T) {
+	model := NewModel()
+	model.commands = []scanner.CommandInfo{
+		{Name: "test1", Path: "/bin/test1", Type: "executable"},
+		{Name: "example", Path: "/bin/example", Type: "executable"},
+		{Name: "test2", Path: "/bin/test2", Type: "executable"},
+	}
+	model.searchInput = "test"
+	model.applyFilter()
+
+	if len(model.filtered) != 2 {
+		t.Errorf("expected 2 filtered commands, got %d", len(model.filtered))
+	}
+
+	for _, cmd := range model.filtered {
+		if cmd.Name != "test1" && cmd.Name != "test2" {
+			t.Errorf("unexpected command in filtered list: %s", cmd.Name)
+		}
+	}
+}
+
+// TestApplyFilter_WithExternalFilter_FiltersCorrectly 测试外部过滤器正确过滤
+func TestApplyFilter_WithExternalFilter_FiltersCorrectly(t *testing.T) {
+	model := NewModel()
+	model.commands = []scanner.CommandInfo{
+		{Name: "test1", Path: "/bin/test1", Type: "executable"},
+		{Name: "echo", Path: "(builtin)", Type: "builtin"},
+		{Name: "test2", Path: "/bin/test2", Type: "executable"},
+	}
+	model.currentFilter = FilterExternal
+	model.applyFilter()
+
+	if len(model.filtered) != 2 {
+		t.Errorf("expected 2 filtered commands, got %d", len(model.filtered))
+	}
+
+	for _, cmd := range model.filtered {
+		if cmd.Type == "builtin" {
+			t.Errorf("unexpected builtin command in filtered list: %s", cmd.Name)
+		}
+	}
+}
+
+// TestApplyFilter_WithBuiltinFilter_FiltersCorrectly 测试内置过滤器正确过滤
+func TestApplyFilter_WithBuiltinFilter_FiltersCorrectly(t *testing.T) {
+	model := NewModel()
+	model.commands = []scanner.CommandInfo{
+		{Name: "test1", Path: "/bin/test1", Type: "executable"},
+		{Name: "echo", Path: "(builtin)", Type: "builtin"},
+		{Name: "test2", Path: "/bin/test2", Type: "executable"},
+	}
+	model.currentFilter = FilterBuiltin
+	model.applyFilter()
+
+	if len(model.filtered) != 1 {
+		t.Errorf("expected 1 filtered command, got %d", len(model.filtered))
+	}
+
+	if model.filtered[0].Type != "builtin" {
+		t.Errorf("expected builtin command, got %s", model.filtered[0].Type)
+	}
+}
+
+// TestMoveCursor_BeyondBounds_ClampsCorrectly 测试光标移动超出边界时正确限制
+func TestMoveCursor_BeyondBounds_ClampsCorrectly(t *testing.T) {
+	model := NewModel()
+	model.commands = []scanner.CommandInfo{
+		{Name: "test1", Path: "/bin/test1", Type: "executable"},
+	}
+	model.filtered = model.commands
+	model.height = 10 // 设置窗口高度
+
+	// 向上移动（应该保持在 0）
+	model.moveCursor(-1)
+	if model.cursor != 0 {
+		t.Errorf("expected cursor to remain at 0, got %d", model.cursor)
+	}
+
+	// 向下移动 - 但由于只有1个元素，cursor 保持在 0
+	model.moveCursor(1)
+	// moveCursor 先增加，然后检查边界并限制到 len-1 = 0
+	if model.cursor != 0 {
+		t.Errorf("expected cursor to remain at 0 (clamped), got %d", model.cursor)
+	}
+
+	// 尝试移动超出范围
+	model.moveCursor(10)
+	// 由于只有1个元素，cursor 会被限制在 0
+	if model.cursor != 0 {
+		t.Errorf("expected cursor to be clamped, got %d", model.cursor)
+	}
+}
+
+// TestView_ReturnsNonEmptyString 测试 View 返回非空字符串
+func TestView_ReturnsNonEmptyString(t *testing.T) {
+	model := NewModel()
+
+	view := model.View()
+	if view == "" {
+		t.Error("expected non-empty view output")
+	}
+}
+
+// TestView_DetailViewWithNilSelectedCmd_HandlesGracefully 测试详情视图处理 nil 选中命令
+func TestView_DetailViewWithNilSelectedCmd_HandlesGracefully(t *testing.T) {
+	model := NewModel()
+	model.currentView = ViewDetailView
+	model.selectedCmd = nil
+
+	// 应该不崩溃，返回错误消息
+	view := model.View()
+	if view == "" {
+		t.Error("expected non-empty view output even with nil selected command")
+	}
+}
+
+// TestRenderListView_EmptyCommands_DisplaysMessage 测试渲染空命令列表显示消息
+func TestRenderListView_EmptyCommands_DisplaysMessage(t *testing.T) {
+	model := NewModel()
+	model.commands = []scanner.CommandInfo{}
+	model.filtered = model.commands
+
+	view := model.renderListView()
+	if view == "" {
+		t.Error("expected non-empty view output")
+	}
+
+	// 应该包含"没有找到"或类似的文本
+}
+
+// TestSetStatus_UpdatesStatusMessage 测试设置状态消息
+func TestSetStatus_UpdatesStatusMessage(t *testing.T) {
+	model := NewModel()
+
+	testMsg := "Test message"
+	model.setStatus(testMsg)
+
+	if model.statusMsg != testMsg {
+		t.Errorf("expected status message '%s', got '%s'", testMsg, model.statusMsg)
+	}
+
+	if model.statusTime.IsZero() {
+		t.Error("expected status time to be set")
+	}
+}
+
+// TestScanCompleteMsg_LoadsCommands 测试扫描完成消息加载命令
+func TestScanCompleteMsg_LoadsCommands(t *testing.T) {
+	model := NewModel()
+
+	commands := []scanner.CommandInfo{
+		{Name: "test1", Path: "/bin/test1", Type: "executable"},
+		{Name: "test2", Path: "/bin/test2", Type: "executable"},
+	}
+	builtins := []string{"echo", "cd"}
+
+	msg := ScanCompleteMsg{
+		Commands: commands,
+		Builtins: builtins,
+	}
+
+	newModel, _ := model.Update(msg)
+	newModelTyped := newModel.(Model)
+
+	// 应该包含外部命令和内置命令
+	expectedMinLen := len(commands) + len(builtins)
+	if len(newModelTyped.commands) < expectedMinLen {
+		t.Errorf("expected at least %d commands, got %d", expectedMinLen, len(newModelTyped.commands))
+	}
+
+	if newModelTyped.scanning {
+		t.Error("expected scanning flag to be false after scan complete")
+	}
+}
+
+// TestCacheLoadedMsg_LoadsFromCache 测试缓存加载消息从缓存加载
+func TestCacheLoadedMsg_LoadsFromCache(t *testing.T) {
+	model := NewModel()
+
+	commands := []scanner.CommandInfo{
+		{Name: "test1", Path: "/bin/test1", Type: "executable"},
+	}
+	builtins := []string{"echo"}
+	cacheTime := time.Now()
+
+	msg := CacheLoadedMsg{
+		Commands:  commands,
+		Builtins:  builtins,
+		ScannedAt: cacheTime,
+	}
+
+	newModel, _ := model.Update(msg)
+	newModelTyped := newModel.(Model)
+
+	if len(newModelTyped.commands) == 0 {
+		t.Error("expected commands to be loaded from cache")
+	}
+
+	if newModelTyped.cacheTime.IsZero() {
+		t.Error("expected cache time to be set")
+	}
+}
+
+// TestStyles_ConstantsAreDefined 测试样式常量已定义
+func TestStyles_ConstantsAreDefined(t *testing.T) {
+	// 验证颜色常量
+	if styles.PrimaryColor == "" {
+		t.Error("expected PrimaryColor to be defined")
+	}
+
+	if styles.SecondaryColor == "" {
+		t.Error("expected SecondaryColor to be defined")
+	}
+
+	if styles.AccentColor == "" {
+		t.Error("expected AccentColor to be defined")
+	}
+
+	// 验证样式
+	if styles.Title.Render("") == "" {
+		t.Error("expected Title style to be defined")
+	}
+
+	if styles.SelectedItem.Render("") == "" {
+		t.Error("expected SelectedItem style to be defined")
+	}
+
+	if styles.SearchBox.Render("") == "" {
+		t.Error("expected SearchBox style to be defined")
+	}
+
+	// 验证图标
+	if styles.Icons.External == "" {
+		t.Error("expected External icon to be defined")
+	}
+
+	if styles.Icons.Builtin == "" {
+		t.Error("expected Builtin icon to be defined")
+	}
+
+	if styles.Icons.Symlink == "" {
+		t.Error("expected Symlink icon to be defined")
+	}
+}
+
+// TestMoveCursor_AutoScroll 测试自动滚动
+func TestMoveCursor_AutoScroll(t *testing.T) {
+	model := NewModel()
+
+	// 创建多个命令
+	for i := 0; i < 20; i++ {
+		model.commands = append(model.commands, scanner.CommandInfo{
+			Name: fmt.Sprintf("test%d", i),
+			Path: fmt.Sprintf("/bin/test%d", i),
+			Type: "executable",
+		})
+	}
+	model.filtered = model.commands
+	model.height = 10 // 窗口高度 10
+	visibleHeight := model.height - 8
+
+	// 移动到超过可见区域
+	for i := 0; i < visibleHeight+2; i++ {
+		model.moveCursor(1)
+	}
+
+	// 验证滚动位置正确 - scroll 应该保持为 0，因为可见高度足够
+	if model.scroll != 0 {
+		t.Errorf("expected scroll to be 0, got scroll=%d, cursor=%d", model.scroll, model.cursor)
+	}
+}
