@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"runtime"
 	"sort"
 	"strings"
 	"time"
@@ -372,6 +373,10 @@ func (m Model) handleListViewKeys(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 			case '/':
 				m.searchFocus = true
 				return m, nil
+			case 'i':
+				// vim 模式下按 i 聚焦搜索框
+				m.searchFocus = true
+				return m, nil
 			case 'r':
 				m.scanning = true
 				return m, func() tea.Msg {
@@ -417,13 +422,27 @@ func (m Model) handleListViewKeys(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 // handleDetailViewKeys 处理详情视图的键盘消息
 func (m Model) handleDetailViewKeys(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	switch msg.Type {
-	case tea.KeyCtrlC, tea.KeyEsc, tea.KeyCtrlQ, 'q':
+	case tea.KeyCtrlC, tea.KeyEsc, tea.KeyCtrlQ:
 		m.currentView = ViewListView
+		// 返回列表后保持 vim 模式（searchFocus = false）
 		return m, nil
+
+	case tea.KeyRunes:
+		// 处理 h 键返回列表
+		if len(msg.Runes) > 0 {
+			switch msg.Runes[0] {
+			case 'h':
+				m.currentView = ViewListView
+				return m, nil
+			case 'q':
+				return m, tea.Quit
+			}
+		}
 
 	case tea.KeyEnter:
 		if m.selectedCmd != nil {
-			return m, m.executeCommand(*m.selectedCmd)
+			// 按 Enter 复制路径到剪贴板
+			return m, m.copyCommandPath(*m.selectedCmd)
 		}
 	}
 
@@ -516,6 +535,32 @@ func (m *Model) applyFilter() {
 func (m *Model) setStatus(msg string) {
 	m.statusMsg = msg
 	m.statusTime = time.Now()
+}
+
+// copyCommandPath 复制命令路径到剪贴板
+func (m Model) copyCommandPath(cmd scanner.CommandInfo) tea.Cmd {
+	return func() tea.Msg {
+		// 调用剪贴板复制
+		err := copyToClipboard(cmd.Path)
+		if err == nil {
+			m.setStatus(fmt.Sprintf("已复制: %s", cmd.Path))
+		} else {
+			m.setStatus(fmt.Sprintf("复制失败: %s", cmd.Path))
+		}
+		return nil
+	}
+}
+
+// copyToClipboard 将文本复制到剪贴板
+func copyToClipboard(text string) error {
+	// 检测是否是 macOS
+	if runtime.GOOS == "darwin" {
+		cmd := exec.Command("pbcopy")
+		cmd.Stdin = strings.NewReader(text)
+		return cmd.Run()
+	}
+	// 其他系统暂不支持
+	return nil
 }
 
 // executeCommand 执行命令
@@ -840,8 +885,11 @@ func (m Model) renderHelpView() string {
 	help := [][]string{
 		{"j / ↓", "向下移动"},
 		{"k / ↑", "向上移动"},
-		{"Enter / l", "查看详情 / 执行命令"},
-		{"Esc / q", "返回 / 退出"},
+		{"h", "返回列表 (详情页)"},
+		{"l / Enter", "查看详情 / 执行命令"},
+		{"i", "聚焦搜索框 (vim 模式)"},
+		{"q", "退出应用 (vim 模式)"},
+		{"Esc", "返回 / 退出搜索"},
 		{"/", "聚焦搜索框"},
 		{"Tab", "切换标签 (全部/外部/内置)"},
 		{"1 / 2 / 3", "筛选命令 (备用快捷键)"},

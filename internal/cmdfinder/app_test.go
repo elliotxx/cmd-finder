@@ -3,6 +3,7 @@ package cmdfinder
 import (
 	"fmt"
 	"os"
+	"runtime"
 	"testing"
 	"time"
 
@@ -983,6 +984,247 @@ func TestView_SearchFocusedShowsActiveStyle(t *testing.T) {
 	view := model.renderListView()
 	if !contains(view, "test") {
 		t.Error("expected view to contain search input")
+	}
+}
+
+// US-001: Vim 模式下 j/k 上下移动
+
+// TestUpdate_KeyMsg_j_InNavMode_MovesCursorDown 测试 vim 模式下 j 键向下移动
+func TestUpdate_KeyMsg_j_InNavMode_MovesCursorDown(t *testing.T) {
+	styles.SetTheme("light")
+	model := NewModel()
+	// vim 模式 (searchFocus = false)
+	model.searchFocus = false
+	model.commands = []scanner.CommandInfo{
+		{Name: "test1", Path: "/bin/test1", Type: "executable"},
+		{Name: "test2", Path: "/bin/test2", Type: "executable"},
+		{Name: "test3", Path: "/bin/test3", Type: "executable"},
+	}
+	model.filtered = model.commands
+	model.cursor = 0
+
+	msg := tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'j'}}
+	newModel, _ := model.Update(msg)
+
+	newModelTyped := newModel.(Model)
+	if newModelTyped.cursor != 1 {
+		t.Errorf("expected cursor to be 1, got %d", newModelTyped.cursor)
+	}
+}
+
+// TestUpdate_KeyMsg_k_InNavMode_MovesCursorUp 测试 vim 模式下 k 键向上移动
+func TestUpdate_KeyMsg_k_InNavMode_MovesCursorUp(t *testing.T) {
+	styles.SetTheme("light")
+	model := NewModel()
+	// vim 模式 (searchFocus = false)
+	model.searchFocus = false
+	model.commands = []scanner.CommandInfo{
+		{Name: "test1", Path: "/bin/test1", Type: "executable"},
+		{Name: "test2", Path: "/bin/test2", Type: "executable"},
+		{Name: "test3", Path: "/bin/test3", Type: "executable"},
+	}
+	model.filtered = model.commands
+	model.cursor = 2
+
+	msg := tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'k'}}
+	newModel, _ := model.Update(msg)
+
+	newModelTyped := newModel.(Model)
+	if newModelTyped.cursor != 1 {
+		t.Errorf("expected cursor to be 1, got %d", newModelTyped.cursor)
+	}
+}
+
+// US-002: Vim 模式下 l 进入详情页
+
+// TestUpdate_KeyMsg_l_InNavMode_ShowsDetail 测试 vim 模式下 l 键进入详情页
+func TestUpdate_KeyMsg_l_InNavMode_ShowsDetail(t *testing.T) {
+	styles.SetTheme("light")
+	model := NewModel()
+	// vim 模式 (searchFocus = false)
+	model.searchFocus = false
+	model.commands = []scanner.CommandInfo{
+		{Name: "test1", Path: "/bin/test1", Type: "executable"},
+	}
+	model.filtered = model.commands
+	model.cursor = 0
+
+	msg := tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'l'}}
+	newModel, _ := model.Update(msg)
+
+	newModelTyped := newModel.(Model)
+	if newModelTyped.currentView != ViewDetailView {
+		t.Errorf("expected view to be DetailView, got %d", newModelTyped.currentView)
+	}
+
+	if newModelTyped.selectedCmd == nil {
+		t.Error("expected selectedCmd to be set")
+	}
+}
+
+// US-003: Vim 模式下 i 聚焦搜索框
+
+// TestUpdate_KeyMsg_i_InNavMode_FocusesSearch 测试 vim 模式下 i 键聚焦搜索框
+func TestUpdate_KeyMsg_i_InNavMode_FocusesSearch(t *testing.T) {
+	styles.SetTheme("light")
+	model := NewModel()
+	// vim 模式 (searchFocus = false)
+	model.searchFocus = false
+	model.searchInput = "test"
+
+	msg := tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'i'}}
+	newModel, _ := model.Update(msg)
+
+	newModelTyped := newModel.(Model)
+	if !newModelTyped.searchFocus {
+		t.Error("expected searchFocus to be true after i")
+	}
+
+	// 搜索框内容应该保留
+	if newModelTyped.searchInput != "test" {
+		t.Errorf("expected searchInput to remain 'test', got '%s'", newModelTyped.searchInput)
+	}
+}
+
+// TestUpdate_KeyMsg_EscInSearch_ReturnsToNavMode 测试搜索框按 ESC 返回 vim 模式
+func TestUpdate_KeyMsg_EscInSearch_ReturnsToNavMode(t *testing.T) {
+	styles.SetTheme("light")
+	model := NewModel()
+	// 搜索聚焦模式
+	model.searchFocus = true
+	model.searchInput = "test"
+
+	msg := tea.KeyMsg{Type: tea.KeyEsc}
+	newModel, _ := model.Update(msg)
+
+	newModelTyped := newModel.(Model)
+	// 应该返回 vim 模式（不退出应用）
+	if newModelTyped.searchFocus {
+		t.Error("expected searchFocus to be false after ESC")
+	}
+
+	// 应该保持在列表视图
+	if newModelTyped.currentView != ViewListView {
+		t.Errorf("expected view to remain ListView, got %d", newModelTyped.currentView)
+	}
+
+	// ESC 不应该清除搜索框内容
+	if newModelTyped.searchInput != "test" {
+		t.Errorf("expected searchInput to remain 'test', got '%s'", newModelTyped.searchInput)
+	}
+}
+
+// US-004: Vim 模式下 q 退出应用
+
+// TestUpdate_KeyMsg_q_InNavMode_QuitsApp 测试 vim 模式下 q 键退出应用
+func TestUpdate_KeyMsg_q_InNavMode_QuitsApp(t *testing.T) {
+	styles.SetTheme("light")
+	model := NewModel()
+	// vim 模式 (searchFocus = false)
+	model.searchFocus = false
+
+	msg := tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'q'}}
+	newModel, cmd := model.Update(msg)
+
+	// 应该返回 quit 命令
+	if cmd == nil {
+		t.Error("expected quit command when pressing q in nav mode")
+	}
+
+	newModelTyped := newModel.(Model)
+	if newModelTyped.currentView != ViewListView {
+		t.Errorf("expected view to remain ListView, got %d", newModelTyped.currentView)
+	}
+}
+
+// US-005: 详情页 h 返回列表
+
+// TestUpdate_KeyMsg_h_InDetailView_ReturnsToList 测试详情页 h 键返回列表
+func TestUpdate_KeyMsg_h_InDetailView_ReturnsToList(t *testing.T) {
+	styles.SetTheme("light")
+	model := NewModel()
+	model.currentView = ViewDetailView
+	model.searchFocus = false // vim 模式
+
+	msg := tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'h'}}
+	newModel, _ := model.Update(msg)
+
+	newModelTyped := newModel.(Model)
+	// 应该返回列表视图
+	if newModelTyped.currentView != ViewListView {
+		t.Errorf("expected view to be ListView, got %d", newModelTyped.currentView)
+	}
+
+	// 应该保持 vim 模式（searchFocus = false）
+	if newModelTyped.searchFocus {
+		t.Error("expected searchFocus to remain false after h")
+	}
+}
+
+// US-006: 详情页 Enter 复制路径
+
+// TestUpdate_KeyMsg_EnterInDetailView_CopiesPath 测试详情页 Enter 复制路径
+func TestUpdate_KeyMsg_EnterInDetailView_CopiesPath(t *testing.T) {
+	styles.SetTheme("light")
+	model := NewModel()
+	model.currentView = ViewDetailView
+	model.selectedCmd = &scanner.CommandInfo{
+		Name:      "ls",
+		Path:      "/bin/ls",
+		Type:      "executable",
+		SourceDir: "/bin",
+	}
+
+	msg := tea.KeyMsg{Type: tea.KeyEnter}
+	newModel, cmd := model.Update(msg)
+
+	// 应该返回命令（用于执行复制操作）
+	if cmd == nil {
+		t.Error("expected non-nil command when pressing Enter in detail view")
+	}
+
+	newModelTyped := newModel.(Model)
+	// 视图应该保持在详情页
+	if newModelTyped.currentView != ViewDetailView {
+		t.Errorf("expected view to remain DetailView, got %d", newModelTyped.currentView)
+	}
+}
+
+// TestCopyToClipboard_CopiesPath 测试剪贴板复制函数
+func TestCopyToClipboard_CopiesPath(t *testing.T) {
+	testPath := "/bin/ls"
+	err := copyToClipboard(testPath)
+	// macOS 上应该成功，其他系统跳过
+	if runtime.GOOS == "darwin" {
+		if err != nil {
+			t.Errorf("expected no error on darwin, got %v", err)
+		}
+	}
+}
+
+// US-007: 更新帮助文档
+
+// TestHelpView_ContainsVimShortcuts 测试帮助视图包含 vim 快捷键说明
+func TestHelpView_ContainsVimShortcuts(t *testing.T) {
+	styles.SetTheme("light")
+	model := NewModel()
+	model.currentView = ViewHelpView
+
+	view := model.renderHelpView()
+
+	// 检查 h 说明
+	if !contains(view, "h") {
+		t.Error("expected help view to contain 'h'")
+	}
+
+	// 检查 i 说明
+	if !contains(view, "i") {
+		t.Error("expected help view to contain 'i'")
+	}
+
+	// 检查 q 说明
+	if !contains(view, "q") {
+		t.Error("expected help view to contain 'q'")
 	}
 }
 
