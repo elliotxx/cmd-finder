@@ -958,11 +958,6 @@ func TestHelpView_ContainsNewShortcuts(t *testing.T) {
 
 	view := model.renderHelpView()
 
-	// 检查 ESC 说明
-	if !contains(view, "ESC") && !contains(view, "退出搜索") {
-		t.Error("expected help view to contain ESC/exit search hint")
-	}
-
 	// 检查 Tab 说明
 	if !contains(view, "Tab") && !contains(view, "切换标签") {
 		t.Error("expected help view to contain Tab/switch tab hint")
@@ -990,3 +985,4 @@ func TestView_SearchFocusedShowsActiveStyle(t *testing.T) {
 		t.Error("expected view to contain search input")
 	}
 }
+

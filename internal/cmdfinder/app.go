@@ -2,6 +2,8 @@ package cmdfinder
 
 import (
 	"fmt"
+	"os"
+	"os/exec"
 	"sort"
 	"strings"
 	"time"
@@ -519,7 +521,36 @@ func (m *Model) setStatus(msg string) {
 // executeCommand 执行命令
 func (m Model) executeCommand(cmd scanner.CommandInfo) tea.Cmd {
 	return func() tea.Msg {
-		m.setStatus(fmt.Sprintf("正在执行: %s", cmd.Name))
+		// 保存主题设置
+		if m.cache != nil {
+			m.cache.SaveTheme(m.themeMode.String())
+		}
+
+		// 退出 alt screen，恢复标准终端
+		fmt.Print(tea.ExitAltScreen())
+
+		// 对于内置命令，通过 shell 执行
+		if cmd.Type == "builtin" || cmd.Path == "(builtin)" {
+			shell := os.Getenv("SHELL")
+			if shell == "" {
+				shell = "/bin/sh"
+			}
+			execCmd := exec.Command(shell, "-c", cmd.Name)
+			execCmd.Stdin = os.Stdin
+			execCmd.Stdout = os.Stdout
+			execCmd.Stderr = os.Stderr
+			execCmd.Run()
+		} else {
+			// 外部命令直接执行
+			execCmd := exec.Command(cmd.Name)
+			execCmd.Stdin = os.Stdin
+			execCmd.Stdout = os.Stdout
+			execCmd.Stderr = os.Stderr
+			execCmd.Run()
+		}
+
+		// 直接退出程序
+		os.Exit(0)
 		return nil
 	}
 }
@@ -810,7 +841,7 @@ func (m Model) renderHelpView() string {
 		{"j / ↓", "向下移动"},
 		{"k / ↑", "向上移动"},
 		{"Enter / l", "查看详情 / 执行命令"},
-		{"Esc", "退出搜索 / 返回 / 退出"},
+		{"Esc / q", "返回 / 退出"},
 		{"/", "聚焦搜索框"},
 		{"Tab", "切换标签 (全部/外部/内置)"},
 		{"1 / 2 / 3", "筛选命令 (备用快捷键)"},
