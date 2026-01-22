@@ -1,4 +1,4 @@
-module github.com/yym/cmdfinder
+module github.com/elliotxx/cmd-finder
 
 go 1.24.1
 

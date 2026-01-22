@@ -7,7 +7,7 @@ import (
 	"github.com/charmbracelet/bubbles/spinner"
 	"github.com/charmbracelet/bubbles/textinput"
 	"github.com/charmbracelet/lipgloss"
-	"github.com/yym/cmdfinder/internal/styles"
+	"github.com/elliotxx/cmd-finder/internal/styles"
 )
 
 // NewTextInput 创建并配置主题适配的文本输入框

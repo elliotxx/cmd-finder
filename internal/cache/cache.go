@@ -7,7 +7,7 @@ import (
 	"path/filepath"
 	"time"
 
-	"github.com/yym/cmdfinder/internal/scanner"
+	"github.com/elliotxx/cmd-finder/internal/scanner"
 )
 
 const (

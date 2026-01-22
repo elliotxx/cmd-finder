@@ -4,7 +4,7 @@ import (
 	"os"
 	"testing"
 
-	"github.com/yym/cmdfinder/internal/styles"
+	"github.com/elliotxx/cmd-finder/internal/styles"
 )
 
 func TestMain(m *testing.M) {

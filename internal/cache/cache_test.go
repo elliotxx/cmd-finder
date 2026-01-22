@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/yym/cmdfinder/internal/scanner"
+	"github.com/elliotxx/cmd-finder/internal/scanner"
 )
 
 // TestNewCache_CreatesCacheDirectory 测试创建缓存目录

@@ -3,7 +3,7 @@ package styles_test
 import (
 	"testing"
 
-	"github.com/yym/cmdfinder/internal/styles"
+	"github.com/elliotxx/cmd-finder/internal/styles"
 )
 
 func TestStylesUseTheme(t *testing.T) {

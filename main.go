@@ -5,7 +5,7 @@ import (
 
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
-	"github.com/yym/cmdfinder/internal/cmdfinder"
+	"github.com/elliotxx/cmd-finder/internal/cmdfinder"
 )
 
 func main() {

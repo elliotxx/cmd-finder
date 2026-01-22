@@ -15,13 +15,13 @@ import (
 	"github.com/charmbracelet/bubbles/table"
 	"github.com/charmbracelet/bubbles/textinput"
 	"github.com/charmbracelet/lipgloss"
-	"github.com/yym/cmdfinder/internal/cache"
-	"github.com/yym/cmdfinder/internal/favorites"
-	"github.com/yym/cmdfinder/internal/fuzzy"
-	"github.com/yym/cmdfinder/internal/recent"
-	"github.com/yym/cmdfinder/internal/scanner"
-	"github.com/yym/cmdfinder/internal/styles"
-	"github.com/yym/cmdfinder/internal/ui"
+	"github.com/elliotxx/cmd-finder/internal/cache"
+	"github.com/elliotxx/cmd-finder/internal/favorites"
+	"github.com/elliotxx/cmd-finder/internal/fuzzy"
+	"github.com/elliotxx/cmd-finder/internal/recent"
+	"github.com/elliotxx/cmd-finder/internal/scanner"
+	"github.com/elliotxx/cmd-finder/internal/styles"
+	"github.com/elliotxx/cmd-finder/internal/ui"
 )
 
 // View 视图类型

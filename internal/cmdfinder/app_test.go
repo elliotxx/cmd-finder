@@ -9,12 +9,12 @@ import (
 
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/bubbles/table"
-	"github.com/yym/cmdfinder/internal/cache"
-	"github.com/yym/cmdfinder/internal/favorites"
-	"github.com/yym/cmdfinder/internal/recent"
-	"github.com/yym/cmdfinder/internal/scanner"
-	"github.com/yym/cmdfinder/internal/styles"
-	"github.com/yym/cmdfinder/internal/ui"
+	"github.com/elliotxx/cmd-finder/internal/cache"
+	"github.com/elliotxx/cmd-finder/internal/favorites"
+	"github.com/elliotxx/cmd-finder/internal/recent"
+	"github.com/elliotxx/cmd-finder/internal/scanner"
+	"github.com/elliotxx/cmd-finder/internal/styles"
+	"github.com/elliotxx/cmd-finder/internal/ui"
 )
 
 // setSearchInput 设置搜索框内容（用于测试）
@@ -2015,5 +2015,76 @@ func TestScrollbar_ScrollbarView(t *testing.T) {
 	if view == "" {
 		t.Error("expected non-empty scrollbar view")
 	}
+}
+
+// TestScrollbar_BoundaryPosition 测试滚动位置边界处理
+func TestScrollbar_BoundaryPosition(t *testing.T) {
+	styles.SetTheme("light")
+	model := NewModel()
+
+	// 位置 < 0 应该被调整为 0
+	model.listScrollbar.SetPosition(-0.5)
+	if model.listScrollbar.Position() != 0 {
+		t.Errorf("expected position 0, got %f", model.listScrollbar.Position())
+	}
+
+	// 位置 > 1.0 应该被调整为 1.0
+	model.listScrollbar.SetPosition(1.5)
+	if model.listScrollbar.Position() != 1.0 {
+		t.Errorf("expected position 1.0, got %f", model.listScrollbar.Position())
+	}
+}
+
+// TestScrollbar_HideWhenContentFits 测试内容可完全显示时隐藏滚动条
+func TestScrollbar_HideWhenContentFits(t *testing.T) {
+	styles.SetTheme("light")
+	model := NewModel()
+	model.height = 24
+
+	// 内容高度小于可视区域
+	model.listScrollbar.SetContentHeight(10)
+
+	// 滚动条应该隐藏（返回空字符串）
+	view := model.listScrollbar.View()
+	if view != "" {
+		t.Error("expected empty scrollbar view when content fits")
+	}
+}
+
+// TestScrollbar_ThemeColors 测试滚动条主题颜色适配
+func TestScrollbar_ThemeColors(t *testing.T) {
+	// 亮色主题
+	styles.SetTheme("light")
+	model1 := NewModel()
+	model1.height = 24
+	model1.listScrollbar.SetContentHeight(100)
+	model1.listScrollbar.SetPosition(0.5)
+	view1 := model1.listScrollbar.View()
+	if len(view1) == 0 {
+		t.Error("expected non-empty scrollbar view in light theme")
+	}
+
+	// 暗色主题
+	styles.SetTheme("dark")
+	model2 := NewModel()
+	model2.height = 24
+	model2.listScrollbar.SetContentHeight(100)
+	model2.listScrollbar.SetPosition(0.5)
+	view2 := model2.listScrollbar.View()
+	if len(view2) == 0 {
+		t.Error("expected non-empty scrollbar view in dark theme")
+	}
+}
+
+// TestScrollbar_SetVisibleHeight 测试设置可视区域高度
+func TestScrollbar_SetVisibleHeight(t *testing.T) {
+	styles.SetTheme("light")
+	model := NewModel()
+
+	// 设置可视高度
+	model.listScrollbar.SetVisibleHeight(20)
+
+	// 应该能正常设置
+	_ = model.listScrollbar.View()
 }
 
