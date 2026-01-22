@@ -39,12 +39,6 @@ func NewSpinner() spinner.Model {
 	return s
 }
 
-// SpinnerStyleFromTheme 根据主题返回 spinner 样式
-func SpinnerStyleFromTheme() lipgloss.Style {
-	theme := styles.GetCurrentTheme()
-	return lipgloss.NewStyle().Foreground(theme.Highlight)
-}
-
 // GlobalKeyMap 全局快捷键映射
 type GlobalKeyMap struct {
 	Up      key.Binding
@@ -104,7 +98,6 @@ type ScrollbarModel struct {
 	contentHeight int
 	visibleHeight int
 	show          bool
-	width         int
 }
 
 // NewScrollbar 创建新的滚动条
@@ -114,7 +107,6 @@ func NewScrollbar() ScrollbarModel {
 		contentHeight: 0,
 		visibleHeight: 24,
 		show:          false,
-		width:         1,
 	}
 }
 
