@@ -8,12 +8,25 @@ import (
 	"time"
 
 	tea "github.com/charmbracelet/bubbletea"
+	"github.com/charmbracelet/bubbles/table"
 	"github.com/yym/cmdfinder/internal/cache"
 	"github.com/yym/cmdfinder/internal/favorites"
 	"github.com/yym/cmdfinder/internal/recent"
 	"github.com/yym/cmdfinder/internal/scanner"
 	"github.com/yym/cmdfinder/internal/styles"
+	"github.com/yym/cmdfinder/internal/ui"
 )
+
+// setSearchInput 设置搜索框内容（用于测试）
+func setSearchInput(m *Model, text string) {
+	m.searchInput = ui.NewTextInput("")
+	m.searchInput.SetValue(text)
+}
+
+// setSearchInputWithoutInit 直接设置搜索框内容（不重新初始化）
+func setSearchInputWithoutInit(m *Model, text string) {
+	m.searchInput.SetValue(text)
+}
 
 // 测试前设置临时缓存目录
 func TestMain(m *testing.M) {
@@ -65,8 +78,8 @@ func TestNewModel_InitialState(t *testing.T) {
 		t.Errorf("expected initial scroll 0, got %d", model.scroll)
 	}
 
-	if model.searchInput != "" {
-		t.Errorf("expected empty search input, got '%s'", model.searchInput)
+	if model.searchInput.Value() != "" {
+		t.Errorf("expected empty search input, got '%s'", model.searchInput.Value())
 	}
 
 	if len(model.commands) != 0 {
@@ -100,14 +113,14 @@ func TestInit_ReturnsBatchCmd(t *testing.T) {
 // TestUpdate_TickMessage_IncrementsFrame 测试 Tick 消息递增帧数
 func TestUpdate_TickMessage_IncrementsFrame(t *testing.T) {
 	model := NewModel()
-	initialFrame := model.frame
+	initialFrame := model.scanningFrame
 
 	msg := TickMsg(time.Now())
 	newModel, _ := model.Update(msg)
 
 	newModelTyped := newModel.(Model)
-	if newModelTyped.frame <= initialFrame {
-		t.Errorf("expected frame to increment, was %d, now %d", initialFrame, newModelTyped.frame)
+	if newModelTyped.scanningFrame <= initialFrame {
+		t.Errorf("expected frame to increment, was %d, now %d", initialFrame, newModelTyped.scanningFrame)
 	}
 }
 
@@ -321,7 +334,8 @@ func TestApplyFilter_WithSearchInput_FiltersCorrectly(t *testing.T) {
 		{Name: "example", Path: "/bin/example", Type: "executable"},
 		{Name: "test2", Path: "/bin/test2", Type: "executable"},
 	}
-	model.searchInput = "test"
+	model.searchInput = ui.NewTextInput("")
+	model.searchInput.SetValue("test")
 	model.applyFilter()
 
 	if len(model.filtered) != 2 {
@@ -751,14 +765,15 @@ func TestUpdate_KeyMsg_Backspace_DeletesChar(t *testing.T) {
 	styles.SetTheme("light")
 	model := NewModel()
 	model.searchFocus = true
-	model.searchInput = "test"
+	model.searchInput = ui.NewTextInput("")
+	model.searchInput.SetValue("test")
 
 	msg := tea.KeyMsg{Type: tea.KeyBackspace}
 	newModel, _ := model.Update(msg)
 
 	newModelTyped := newModel.(Model)
-	if newModelTyped.searchInput != "tes" {
-		t.Errorf("expected searchInput to be 'tes', got '%s'", newModelTyped.searchInput)
+	if newModelTyped.searchInput.Value() != "tes" {
+		t.Errorf("expected searchInput to be 'tes', got '%s'", newModelTyped.searchInput.Value())
 	}
 }
 
@@ -767,14 +782,14 @@ func TestUpdate_KeyMsg_Backspace_DoesNothingWhenEmpty(t *testing.T) {
 	styles.SetTheme("light")
 	model := NewModel()
 	model.searchFocus = true
-	model.searchInput = ""
+	model.searchInput = ui.NewTextInput("")
 
 	msg := tea.KeyMsg{Type: tea.KeyBackspace}
 	newModel, _ := model.Update(msg)
 
 	newModelTyped := newModel.(Model)
-	if newModelTyped.searchInput != "" {
-		t.Errorf("expected empty searchInput, got '%s'", newModelTyped.searchInput)
+	if newModelTyped.searchInput.Value() != "" {
+		t.Errorf("expected empty searchInput, got '%s'", newModelTyped.searchInput.Value())
 	}
 }
 
@@ -783,15 +798,16 @@ func TestUpdate_KeyMsg_Backspace_OnlyInSearchMode(t *testing.T) {
 	styles.SetTheme("light")
 	model := NewModel()
 	model.searchFocus = false
-	model.searchInput = "test"
+	model.searchInput = ui.NewTextInput("")
+	model.searchInput.SetValue("test")
 
 	msg := tea.KeyMsg{Type: tea.KeyBackspace}
 	newModel, _ := model.Update(msg)
 
 	newModelTyped := newModel.(Model)
 	// 非搜索模式下，Backspace 不应该删除字符
-	if newModelTyped.searchInput != "test" {
-		t.Errorf("expected searchInput to remain 'test', got '%s'", newModelTyped.searchInput)
+	if newModelTyped.searchInput.Value() != "test" {
+		t.Errorf("expected searchInput to remain 'test', got '%s'", newModelTyped.searchInput.Value())
 	}
 }
 
@@ -837,7 +853,8 @@ func TestUpdate_KeyMsg_Esc_ExitsSearchMode(t *testing.T) {
 	styles.SetTheme("light")
 	model := NewModel()
 	model.searchFocus = true
-	model.searchInput = "test"
+	model.searchInput = ui.NewTextInput("")
+	model.searchInput.SetValue("test")
 
 	msg := tea.KeyMsg{Type: tea.KeyEsc}
 	newModel, _ := model.Update(msg)
@@ -853,8 +870,8 @@ func TestUpdate_KeyMsg_Esc_ExitsSearchMode(t *testing.T) {
 	}
 
 	// ESC 不应该清除搜索框内容
-	if newModelTyped.searchInput != "test" {
-		t.Errorf("expected searchInput to remain 'test', got '%s'", newModelTyped.searchInput)
+	if newModelTyped.searchInput.Value() != "test" {
+		t.Errorf("expected searchInput to remain 'test', got '%s'", newModelTyped.searchInput.Value())
 	}
 }
 
@@ -883,7 +900,8 @@ func TestUpdate_KeyMsg_Slash_ReentersSearch(t *testing.T) {
 	styles.SetTheme("light")
 	model := NewModel()
 	model.searchFocus = false // 导航模式
-	model.searchInput = "test"
+	model.searchInput = ui.NewTextInput("")
+	model.searchInput.SetValue("test")
 
 	msg := tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'/'}}
 	newModel, _ := model.Update(msg)
@@ -894,8 +912,8 @@ func TestUpdate_KeyMsg_Slash_ReentersSearch(t *testing.T) {
 	}
 
 	// 重新进入搜索后，搜索框内容应该保留
-	if newModelTyped.searchInput != "test" {
-		t.Errorf("expected searchInput to remain 'test', got '%s'", newModelTyped.searchInput)
+	if newModelTyped.searchInput.Value() != "test" {
+		t.Errorf("expected searchInput to remain 'test', got '%s'", newModelTyped.searchInput.Value())
 	}
 }
 
@@ -992,7 +1010,8 @@ func TestView_SearchFocusedShowsActiveStyle(t *testing.T) {
 	styles.SetTheme("light")
 	model := NewModel()
 	// 默认 searchFocus = true
-	model.searchInput = "test"
+	model.searchInput = ui.NewTextInput("")
+	model.searchInput.SetValue("test")
 	model.commands = []scanner.CommandInfo{
 		{Name: "test1", Path: "/bin/test1", Type: "executable"},
 	}
@@ -1087,7 +1106,8 @@ func TestUpdate_KeyMsg_i_InNavMode_FocusesSearch(t *testing.T) {
 	model := NewModel()
 	// vim 模式 (searchFocus = false)
 	model.searchFocus = false
-	model.searchInput = "test"
+	model.searchInput = ui.NewTextInput("")
+	model.searchInput.SetValue("test")
 
 	msg := tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'i'}}
 	newModel, _ := model.Update(msg)
@@ -1098,8 +1118,8 @@ func TestUpdate_KeyMsg_i_InNavMode_FocusesSearch(t *testing.T) {
 	}
 
 	// 搜索框内容应该保留
-	if newModelTyped.searchInput != "test" {
-		t.Errorf("expected searchInput to remain 'test', got '%s'", newModelTyped.searchInput)
+	if newModelTyped.searchInput.Value() != "test" {
+		t.Errorf("expected searchInput to remain 'test', got '%s'", newModelTyped.searchInput.Value())
 	}
 }
 
@@ -1109,7 +1129,8 @@ func TestUpdate_KeyMsg_EscInSearch_ReturnsToNavMode(t *testing.T) {
 	model := NewModel()
 	// 搜索聚焦模式
 	model.searchFocus = true
-	model.searchInput = "test"
+	model.searchInput = ui.NewTextInput("")
+	model.searchInput.SetValue("test")
 
 	msg := tea.KeyMsg{Type: tea.KeyEsc}
 	newModel, _ := model.Update(msg)
@@ -1126,8 +1147,8 @@ func TestUpdate_KeyMsg_EscInSearch_ReturnsToNavMode(t *testing.T) {
 	}
 
 	// ESC 不应该清除搜索框内容
-	if newModelTyped.searchInput != "test" {
-		t.Errorf("expected searchInput to remain 'test', got '%s'", newModelTyped.searchInput)
+	if newModelTyped.searchInput.Value() != "test" {
+		t.Errorf("expected searchInput to remain 'test', got '%s'", newModelTyped.searchInput.Value())
 	}
 }
 
@@ -1324,7 +1345,8 @@ func TestStatusBar_ShowsFuzzyMatchCount(t *testing.T) {
 	model := NewModel()
 	model.width = 100
 	model.searchMode = SearchFuzzy
-	model.searchInput = "go"
+	model.searchInput = ui.NewTextInput("")
+	model.searchInput.SetValue("go")
 
 	// 触发过滤
 	model.applyFilter()
@@ -1793,6 +1815,205 @@ func TestQKey_QuitsWhenNotInSearchMode(t *testing.T) {
 
 	if cmd == nil {
 		t.Error("expected Quit command when pressing q in navigation mode")
+	}
+}
+
+// ============ Progress 组件 TDD 测试 ============
+
+// TestProgressModel_HasProgressField 测试 Model 有 progress 字段
+func TestProgressModel_HasProgressField(t *testing.T) {
+	model := NewModel()
+	// Model 应该包含 scanProgress 字段
+	if model.scanProgress.Percent() < 0 || model.scanProgress.Percent() > 1 {
+		t.Errorf("expected progress value between 0 and 1, got %f", model.scanProgress.Percent())
+	}
+}
+
+// TestProgress_SetProgress 测试设置进度值
+func TestProgress_SetProgress(t *testing.T) {
+	styles.SetTheme("light")
+	model := NewModel()
+
+	// 设置进度为 50%
+	model.scanProgress.SetPercent(0.5)
+	if model.scanProgress.Percent() != 0.5 {
+		t.Errorf("expected progress 0.5, got %f", model.scanProgress.Percent())
+	}
+}
+
+// TestProgress_FullProgress 测试进度 100%
+func TestProgress_FullProgress(t *testing.T) {
+	styles.SetTheme("light")
+	model := NewModel()
+
+	// 设置进度为 100%
+	model.scanProgress.SetPercent(1.0)
+	if model.scanProgress.Percent() != 1.0 {
+		t.Errorf("expected progress 1.0, got %f", model.scanProgress.Percent())
+	}
+}
+
+// TestProgress_ProgressView 测试进度条视图渲染
+func TestProgress_ProgressView(t *testing.T) {
+	styles.SetTheme("light")
+	model := NewModel()
+	model.width = 80
+	model.scanProgress.SetPercent(0.5)
+
+	// 进度条应该能渲染
+	view := model.scanProgress.View()
+	if view == "" {
+		t.Error("expected non-empty progress view")
+	}
+}
+
+// TestProgress_ThemeColor 测试进度条主题颜色
+func TestProgress_ThemeColor(t *testing.T) {
+	// 亮色主题
+	styles.SetTheme("light")
+	model := NewModel()
+	model.scanProgress.SetPercent(0.5)
+	view := model.scanProgress.View()
+	// 进度条视图不应为空
+	if len(view) == 0 {
+		t.Error("expected progress view to have content")
+	}
+
+	// 暗色主题
+	styles.SetTheme("dark")
+	model2 := NewModel()
+	model2.scanProgress.SetPercent(0.5)
+	view2 := model2.scanProgress.View()
+	if len(view2) == 0 {
+		t.Error("expected progress view to have content in dark theme")
+	}
+}
+
+// ============ Table 组件 TDD 测试 ============
+
+// TestTableModel_HasTableField 测试 Model 有 table 字段
+func TestTableModel_HasTableField(t *testing.T) {
+	model := NewModel()
+	// Model 应该包含 detailTable 字段
+	_ = model.detailTable
+}
+
+// TestTable_SetColumns 测试设置表格列
+func TestTable_SetColumns(t *testing.T) {
+	styles.SetTheme("light")
+	model := NewModel()
+
+	cols := []table.Column{
+		{Title: "属性", Width: 15},
+		{Title: "值", Width: 50},
+	}
+	model.detailTable.SetColumns(cols)
+
+	if len(model.detailTable.Columns()) != 2 {
+		t.Errorf("expected 2 columns, got %d", len(model.detailTable.Columns()))
+	}
+}
+
+// TestTable_SetRows 测试设置表格行
+func TestTable_SetRows(t *testing.T) {
+	styles.SetTheme("light")
+	model := NewModel()
+
+	// 先设置列
+	cols := []table.Column{
+		{Title: "属性", Width: 15},
+		{Title: "值", Width: 50},
+	}
+	model.detailTable.SetColumns(cols)
+
+	// 再设置行
+	rows := []table.Row{
+		{"命令名", "git"},
+		{"路径", "/usr/bin/git"},
+	}
+	model.detailTable.SetRows(rows)
+
+	if len(model.detailTable.Rows()) != 2 {
+		t.Errorf("expected 2 rows, got %d", len(model.detailTable.Rows()))
+	}
+}
+
+// TestTable_TableView 测试表格视图渲染
+func TestTable_TableView(t *testing.T) {
+	styles.SetTheme("light")
+	model := NewModel()
+	model.width = 80
+	model.height = 24
+
+	// 设置表格内容
+	cols := []table.Column{
+		{Title: "属性", Width: 10},
+		{Title: "值", Width: 40},
+	}
+	model.detailTable.SetColumns(cols)
+
+	rows := []table.Row{
+		{"命令名", "git"},
+	}
+	model.detailTable.SetRows(rows)
+
+	// 表格应该能渲染
+	view := model.detailTable.View()
+	if view == "" {
+		t.Error("expected non-empty table view")
+	}
+}
+
+// ============ Scrollbar 组件 TDD 测试 ============
+
+// TestScrollbarModel_HasScrollbarField 测试 Model 有 scrollbar 字段
+func TestScrollbarModel_HasScrollbarField(t *testing.T) {
+	model := NewModel()
+	// Model 应该包含 listScrollbar 字段
+	_ = model.listScrollbar
+}
+
+// TestScrollbar_SetContentHeight 测试设置内容高度
+func TestScrollbar_SetContentHeight(t *testing.T) {
+	styles.SetTheme("light")
+	model := NewModel()
+
+	// 设置内容高度
+	model.listScrollbar.SetContentHeight(100)
+
+	// 应该能正常设置
+	_ = model.listScrollbar.View()
+}
+
+// TestScrollbar_SetPosition 测试设置滚动位置
+func TestScrollbar_SetPosition(t *testing.T) {
+	styles.SetTheme("light")
+	model := NewModel()
+
+	// 设置位置
+	model.listScrollbar.SetPosition(0.5)
+
+	// 位置应该在 0-1 之间
+	pos := model.listScrollbar.Position()
+	if pos < 0 || pos > 1 {
+		t.Errorf("expected position between 0 and 1, got %f", pos)
+	}
+}
+
+// TestScrollbar_ScrollbarView 测试滚动条视图渲染
+func TestScrollbar_ScrollbarView(t *testing.T) {
+	styles.SetTheme("light")
+	model := NewModel()
+	model.height = 24
+
+	// 设置内容高度大于可视区域
+	model.listScrollbar.SetContentHeight(100)
+	model.listScrollbar.SetPosition(0.5)
+
+	// 滚动条应该能渲染
+	view := model.listScrollbar.View()
+	if view == "" {
+		t.Error("expected non-empty scrollbar view")
 	}
 }
 

@@ -62,7 +62,8 @@ main.go           # 程序入口，创建 Bubble Tea Program
     ├── styles/styles.go    # Lip Gloss 样式和图标
     ├── fuzzy/fuzzy.go      # 模糊搜索算法
     ├── favorites/favorites.go  # 收藏夹管理 (~/.cmdfinder/favorites.json)
-    └── recent/recent.go    # 最近使用记录 (~/.cmdfinder/recent.json)
+    ├── recent/recent.go    # 最近使用记录 (~/.cmdfinder/recent.json)
+    └── ui/components.go    # UI 组件适配器 (textinput, spinner, progress, table, scrollbar)
 ```
 
 **核心类型：**

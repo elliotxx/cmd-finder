@@ -10,6 +10,10 @@ import (
 	"time"
 
 	tea "github.com/charmbracelet/bubbletea"
+	"github.com/charmbracelet/bubbles/progress"
+	"github.com/charmbracelet/bubbles/spinner"
+	"github.com/charmbracelet/bubbles/table"
+	"github.com/charmbracelet/bubbles/textinput"
 	"github.com/charmbracelet/lipgloss"
 	"github.com/yym/cmdfinder/internal/cache"
 	"github.com/yym/cmdfinder/internal/favorites"
@@ -17,6 +21,7 @@ import (
 	"github.com/yym/cmdfinder/internal/recent"
 	"github.com/yym/cmdfinder/internal/scanner"
 	"github.com/yym/cmdfinder/internal/styles"
+	"github.com/yym/cmdfinder/internal/ui"
 )
 
 // View 视图类型
@@ -95,7 +100,7 @@ type Model struct {
 	currentFilter Filter
 	cursor        int
 	scroll        int
-	searchInput   string
+	searchInput   textinput.Model
 	searchFocus   bool
 	searchMode    SearchMode
 	selectedCmd   *scanner.CommandInfo
@@ -103,8 +108,14 @@ type Model struct {
 
 	// 扫描状态
 	scanning      bool
-	frame         int
+	scanningFrame int
 	opacity       float64
+
+	// UI 组件
+	loadingSpinner  spinner.Model
+	scanProgress    progress.Model
+	detailTable     table.Model
+	listScrollbar   ui.ScrollbarModel
 
 	// 尺寸
 	width  int
@@ -174,15 +185,19 @@ func NewModel() Model {
 		currentFilter: FilterAll,
 		cursor:        0,
 		scroll:        0,
-		searchInput:   "",
+		searchInput:   ui.NewTextInput("搜索命令..."),
 		searchFocus:   true,
 		searchMode:    SearchExact,
 		themeMode:     themeMode,
 		scanning:      false,
-		frame:         0,
+		scanningFrame: 0,
 		opacity:       0.0,
-		width:         80,
-		height:        24,
+		loadingSpinner:  ui.NewSpinner(),
+		scanProgress:    progress.New(),
+		detailTable:     table.New(),
+		listScrollbar:   ui.NewScrollbar(),
+		width:           80,
+		height:          24,
 	}
 }
 
@@ -271,16 +286,19 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, nil
 
 	case TickMsg:
-		m.frame++
+		m.scanningFrame++
 		if m.opacity < 1.0 {
 			m.opacity += 0.05
 			if m.opacity > 1.0 {
 				m.opacity = 1.0
 			}
 		}
-		return m, tea.Tick(time.Second/30, func(t time.Time) tea.Msg {
+		// 更新 spinner
+		var cmd tea.Cmd
+		m.loadingSpinner, cmd = m.loadingSpinner.Update(msg)
+		return m, tea.Batch(cmd, tea.Tick(time.Second/30, func(t time.Time) tea.Msg {
 			return TickMsg(t)
-		})
+		}))
 
 	case ScanCompleteMsg:
 		m.scanning = false
@@ -372,15 +390,17 @@ func (m Model) handleListViewKeys(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		return m, tea.Quit
 
 	case tea.KeyBackspace:
-		if m.searchFocus && len(m.searchInput) > 0 {
-			m.searchInput = m.searchInput[:len(m.searchInput)-1]
+		if m.searchFocus {
+			// 让 textinput 处理退格
+			var cmd tea.Cmd
+			m.searchInput, cmd = m.searchInput.Update(msg)
 			m.applyFilter()
-			return m, nil
+			return m, cmd
 		}
 
 	case tea.KeyCtrlU:
 		if m.searchFocus {
-			m.searchInput = ""
+			m.searchInput.Reset()
 			m.applyFilter()
 			return m, nil
 		}
@@ -412,9 +432,11 @@ func (m Model) handleListViewKeys(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 				m.searchFocus = false
 				return m, nil
 			}
-			m.searchInput += string(msg.Runes)
+			// 让 textinput 处理字符输入
+			var cmd tea.Cmd
+			m.searchInput, cmd = m.searchInput.Update(msg)
 			m.applyFilter()
-			return m, nil
+			return m, cmd
 		}
 
 		// 处理非搜索模式下的字符按键
@@ -662,7 +684,8 @@ func (m *Model) applyFilter() {
 	}
 
 	// 应用搜索过滤
-	if m.searchInput == "" {
+	searchText := m.searchInput.Value()
+	if searchText == "" {
 		m.filtered = typeFiltered
 	} else if m.searchMode == SearchFuzzy {
 		// 模糊搜索
@@ -671,7 +694,7 @@ func (m *Model) applyFilter() {
 			names[i] = cmd.Name
 		}
 
-		results := fuzzy.Search(m.searchInput, names, 100)
+		results := fuzzy.Search(searchText, names, 100)
 		resultMap := make(map[string]bool)
 		for _, r := range results {
 			resultMap[r.Original] = true
@@ -685,7 +708,7 @@ func (m *Model) applyFilter() {
 	} else {
 		// 精确搜索（原有逻辑）
 		for _, cmd := range typeFiltered {
-			if strings.Contains(strings.ToLower(cmd.Name), strings.ToLower(m.searchInput)) {
+			if strings.Contains(strings.ToLower(cmd.Name), strings.ToLower(searchText)) {
 				m.filtered = append(m.filtered, cmd)
 			}
 		}
@@ -866,15 +889,13 @@ func (m Model) renderListView() string {
 
 	// 搜索框
 	searchLabel := styles.GetCategoryLabelStyle().Render("搜索:")
-	var searchStyle lipgloss.Style
+	var searchBox string
 	if m.searchFocus {
-		searchStyle = styles.GetSearchActiveStyle()
-	} else {
-		searchStyle = styles.GetSearchBoxStyle()
-	}
-	searchBox := searchStyle.Width(m.width - 20).Render(m.searchInput + "_")
-	if !m.searchFocus && m.searchInput == "" {
+		searchBox = m.searchInput.View()
+	} else if m.searchInput.Value() == "" {
 		searchBox = styles.GetSearchBoxStyle().Width(m.width - 20).Render("(按 / 搜索)")
+	} else {
+		searchBox = styles.GetSearchBoxStyle().Width(m.width - 20).Render(m.searchInput.Value())
 	}
 	b.WriteString(searchLabel + " " + searchBox)
 	b.WriteString("\n\n")
@@ -1009,11 +1030,7 @@ func (m Model) renderCategoryBar() string {
 
 // renderScanning 渲染扫描中状态
 func (m Model) renderScanning() string {
-	spinner := []string{"⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"}
-	frame := spinner[m.frame%len(spinner)]
-
-	text := fmt.Sprintf("%s 正在扫描系统命令...", frame)
-	return styles.GetSpinnerStyle().Render(text)
+	return m.loadingSpinner.View() + " 正在扫描系统命令..."
 }
 
 // renderStatusBar 渲染状态栏
@@ -1023,7 +1040,7 @@ func (m Model) renderStatusBar() string {
 	left := fmt.Sprintf("↓↑:导航  Tab:切换标签  Enter:详情  /:搜索  r:刷新  ?:帮助  Ctrl+T:主题  Ctrl+F:%s模式", searchModeStr)
 	right := ""
 
-	if m.searchInput != "" {
+	if m.searchInput.Value() != "" {
 		right = fmt.Sprintf("[%s] 匹配: %d", searchModeStr, len(m.filtered))
 	} else if !m.cacheTime.IsZero() {
 		right = fmt.Sprintf("缓存: %s", m.cacheTime.Format("15:04:05"))
