@@ -183,3 +183,70 @@ func (m ModalModel) View() string {
 
 	return borderStyle.Render(content.String())
 }
+
+// ViewWithMargins 渲染带居中边距的模态对话框
+//
+// terminalW: 终端宽度
+// terminalH: 终端高度
+// 返回: 居中显示的模态框内容
+func (m ModalModel) ViewWithMargins(terminalW, terminalH int) string {
+	if !m.isOpen {
+		return ""
+	}
+
+	// 计算居中边距
+	marginH := (terminalW - m.width) / 2
+	marginV := (terminalH - m.height) / 2
+	if marginH < 0 {
+		marginH = 0
+	}
+	if marginV < 0 {
+		marginV = 0
+	}
+
+	theme := styles.GetCurrentTheme()
+	borderColor := theme.Muted
+
+	// 计算内容区域宽度
+	contentWidth := max(m.width-4, 10)
+
+	// 渲染边框（带居中边距）
+	borderStyle := lipgloss.NewStyle().
+		BorderStyle(lipgloss.RoundedBorder()).
+		BorderForeground(borderColor).
+		Width(m.width).
+		Height(m.height).
+		MarginLeft(marginH).
+		MarginRight(marginH).
+		MarginTop(marginV).
+		MarginBottom(marginV)
+
+	// 构建内容
+	var content strings.Builder
+
+	// 标题行
+	titleStyle := lipgloss.NewStyle().
+		Foreground(theme.Accent).
+		Bold(true)
+	content.WriteString(titleStyle.Render(" "+m.title+" "))
+	content.WriteString("\n\n")
+
+	// 主体内容
+	bodyContent := m.content
+	if len(bodyContent) > contentWidth*m.height {
+		lines := strings.Split(bodyContent, "\n")
+		maxLines := m.height - 4
+		if len(lines) > maxLines {
+			bodyContent = strings.Join(lines[:maxLines], "\n")
+		}
+	}
+	content.WriteString(bodyContent)
+	content.WriteString("\n\n")
+
+	// 页脚
+	footerStyle := lipgloss.NewStyle().
+		Foreground(theme.Muted)
+	content.WriteString(footerStyle.Render(" "+m.footer))
+
+	return borderStyle.Render(content.String())
+}

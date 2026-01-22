@@ -857,19 +857,23 @@ func (m Model) saveThemeAndQuit() tea.Cmd {
 
 // calculateModalDimensions 计算模态对话框的尺寸
 //
-// 基于终端窗口大小计算合适的模态框尺寸。
+// 宽度为终端宽度的 40%，最小 50 字符
+// 高度根据内容自适应，最小 10 行
 // width: 终端宽度
 // height: 终端高度
 // 返回: ModalDimensions 包含计算后的宽度和高度
 func calculateModalDimensions(width, height int) ui.ModalDimensions {
-	modalWidth := width - 10
+	// 宽度 = 终端宽度 × 40%，最小 50 字符
+	modalWidth := int(float64(width) * 0.4)
 	if modalWidth < 50 {
 		modalWidth = 50
 	}
 
-	modalHeight := height - 4
-	if modalHeight < 15 {
-		modalHeight = 15
+	// 高度根据内容自适应，最小 10 行
+	// 详情内容通常 8-10 行，帮助内容 15-20 行
+	modalHeight := 15 // 默认高度
+	if height < 15 {
+		modalHeight = 10
 	}
 
 	return ui.ModalDimensions{
@@ -1146,7 +1150,8 @@ func (m Model) renderDetailView() string {
 	// 创建模态框
 	modal := createModal(cmd.Name+" 命令详情", b.String(), "按 Enter 执行命令，Esc 返回", dims)
 
-	return modal.View()
+	// 居中渲染
+	return modal.ViewWithMargins(m.width, m.height)
 }
 
 // renderHelpView 渲染帮助视图（模态框）
@@ -1185,5 +1190,6 @@ func (m Model) renderHelpView() string {
 	// 创建模态框
 	modal := createModal("键盘快捷键", b.String(), "按 Esc 或 q 返回", dims)
 
-	return modal.View()
+	// 居中渲染
+	return modal.ViewWithMargins(m.width, m.height)
 }
