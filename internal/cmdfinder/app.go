@@ -855,6 +855,40 @@ func (m Model) saveThemeAndQuit() tea.Cmd {
 	}
 }
 
+// calculateModalDimensions 计算模态对话框的尺寸
+//
+// 基于终端窗口大小计算合适的模态框尺寸。
+// width: 终端宽度
+// height: 终端高度
+// 返回: ModalDimensions 包含计算后的宽度和高度
+func calculateModalDimensions(width, height int) ui.ModalDimensions {
+	modalWidth := width - 10
+	if modalWidth < 50 {
+		modalWidth = 50
+	}
+
+	modalHeight := height - 4
+	if modalHeight < 15 {
+		modalHeight = 15
+	}
+
+	return ui.ModalDimensions{
+		Width:  modalWidth,
+		Height: modalHeight,
+	}
+}
+
+// createModal 创建并配置模态对话框
+//
+// title:   模态框标题
+// content: 模态框内容
+// footer:  页脚文本
+// dims:    模态框尺寸
+// 返回: 配置好的 ModalModel
+func createModal(title, content, footer string, dims ui.ModalDimensions) ui.ModalModel {
+	return ui.NewModalWithContent(title, content, footer, dims.Width, dims.Height)
+}
+
 // View 渲染
 func (m Model) View() string {
 	if m.width == 0 {
@@ -1059,7 +1093,7 @@ func (m Model) renderStatusBar() string {
 	return statusBar
 }
 
-// renderDetailView 渲染详情视图
+// renderDetailView 渲染详情视图（模态框）
 func (m Model) renderDetailView() string {
 	if m.selectedCmd == nil {
 		return styles.GetErrorStyle().Render("未选择命令")
@@ -1069,20 +1103,11 @@ func (m Model) renderDetailView() string {
 
 	cmd := *m.selectedCmd
 
-	// 标题
-	title := styles.GetTitleStyle().Render(fmt.Sprintf("%s 命令详情", styles.Icons.Command))
-	b.WriteString(title)
-	b.WriteString("\n\n")
-
 	// 命令名
-	b.WriteString(styles.GetDetailLabelStyle().Render(fmt.Sprintf("%s 命令名", styles.Icons.Command)))
-	b.WriteString(styles.GetDetailValueStyle().Render(cmd.Name))
-	b.WriteString("\n\n")
+	b.WriteString(fmt.Sprintf("%s 命令名: %s\n\n", styles.Icons.Command, cmd.Name))
 
 	// 完整路径
-	b.WriteString(styles.GetDetailLabelStyle().Render(fmt.Sprintf("%s 路径", styles.Icons.Path)))
-	b.WriteString(styles.GetDetailValueStyle().Render(cmd.Path))
-	b.WriteString("\n\n")
+	b.WriteString(fmt.Sprintf("%s 路径: %s\n\n", styles.Icons.Path, cmd.Path))
 
 	// 文件大小
 	size := fmt.Sprintf("%d bytes", cmd.Size)
@@ -1092,14 +1117,10 @@ func (m Model) renderDetailView() string {
 	if cmd.Size > 1024*1024 {
 		size = fmt.Sprintf("%.1f MB", float64(cmd.Size)/(1024*1024))
 	}
-	b.WriteString(styles.GetDetailLabelStyle().Render(fmt.Sprintf("%s 大小", styles.Icons.Size)))
-	b.WriteString(styles.GetDetailValueStyle().Render(size))
-	b.WriteString("\n\n")
+	b.WriteString(fmt.Sprintf("%s 大小: %s\n\n", styles.Icons.Size, size))
 
 	// 权限
-	b.WriteString(styles.GetDetailLabelStyle().Render(fmt.Sprintf("%s 权限", styles.Icons.Mode)))
-	b.WriteString(styles.GetDetailValueStyle().Render(cmd.Mode))
-	b.WriteString("\n\n")
+	b.WriteString(fmt.Sprintf("%s 权限: %s\n\n", styles.Icons.Mode, cmd.Mode))
 
 	// 类型
 	typeLabel := "可执行文件"
@@ -1108,63 +1129,61 @@ func (m Model) renderDetailView() string {
 	} else if cmd.Type == "symlink" {
 		typeLabel = "符号链接"
 	}
-	b.WriteString(styles.GetDetailLabelStyle().Render(fmt.Sprintf("%s 类型", styles.Icons.Type)))
-	b.WriteString(styles.GetDetailValueStyle().Render(typeLabel))
-	b.WriteString("\n\n")
+	b.WriteString(fmt.Sprintf("%s 类型: %s\n\n", styles.Icons.Type, typeLabel))
 
 	// 所属目录
-	b.WriteString(styles.GetDetailLabelStyle().Render(fmt.Sprintf("%s 来源", styles.Icons.Directory)))
-	b.WriteString(styles.GetDetailValueStyle().Render(cmd.SourceDir))
-	b.WriteString("\n\n")
+	b.WriteString(fmt.Sprintf("%s 来源: %s\n\n", styles.Icons.Directory, cmd.SourceDir))
 
 	// 扫描时间
-	b.WriteString(styles.GetDetailLabelStyle().Render(fmt.Sprintf("%s 扫描时间", styles.Icons.Clock)))
-	b.WriteString(styles.GetDetailValueStyle().Render(cmd.ScannedAt.Format("2006-01-02 15:04:05")))
-	b.WriteString("\n\n")
+	b.WriteString(fmt.Sprintf("%s 扫描时间: %s\n\n", styles.Icons.Clock, cmd.ScannedAt.Format("2006-01-02 15:04:05")))
 
 	// 操作提示
-	b.WriteString(styles.GetDimmedItemStyle().Render("提示: 按 Enter 执行命令，Esc 返回列表"))
+	b.WriteString("提示: 按 Enter 执行命令，Esc 返回")
 
-	return b.String()
+	// 计算模态框尺寸
+	dims := calculateModalDimensions(m.width, m.height)
+
+	// 创建模态框
+	modal := createModal(cmd.Name+" 命令详情", b.String(), "按 Enter 执行命令，Esc 返回", dims)
+
+	return modal.View()
 }
 
-// renderHelpView 渲染帮助视图
+// renderHelpView 渲染帮助视图（模态框）
 func (m Model) renderHelpView() string {
 	var b strings.Builder
 
-	// 标题
-	title := styles.GetTitleStyle().Render(fmt.Sprintf("%s 键盘快捷键", styles.Icons.Help))
-	b.WriteString(title)
-	b.WriteString("\n\n")
+	// 分组显示快捷键
+	b.WriteString("导航:\n")
+	b.WriteString("  j / ↓    向下移动\n")
+	b.WriteString("  k / ↑    向上移动\n")
+	b.WriteString("  h        返回列表\n")
+	b.WriteString("  l / Enter 查看详情\n")
+	b.WriteString("  i        聚焦搜索框\n")
+	b.WriteString("  q        退出应用\n")
+	b.WriteString("  Esc      返回/退出搜索\n\n")
 
-	// 快捷键表格
-	help := [][]string{
-		{"j / ↓", "向下移动"},
-		{"k / ↑", "向上移动"},
-		{"h", "返回列表 (详情页)"},
-		{"l / Enter", "查看详情 / 执行命令"},
-		{"i", "聚焦搜索框 (vim 模式)"},
-		{"q", "退出应用 (vim 模式)"},
-		{"Esc", "返回 / 退出搜索"},
-		{"/", "聚焦搜索框"},
-		{"Tab", "切换标签 (全部/外部/内置/收藏)"},
-		{"1 / 2 / 3 / 4 / 5", "筛选命令 (全部/外部/内置/收藏/最近)"},
-		{"Ctrl+U", "清除搜索"},
-		{"r", "刷新扫描"},
-		{"?", "显示此帮助"},
-		{"Ctrl+T", "切换主题 (浅色/暗色)"},
-		{"Ctrl+F", fmt.Sprintf("切换搜索模式 (当前: %s)", m.searchMode.String())},
-		{"m", "收藏/取消收藏当前命令"},
-	}
+	b.WriteString("搜索:\n")
+	b.WriteString("  /         聚焦搜索框\n")
+	b.WriteString("  Ctrl+U    清除搜索\n")
+	b.WriteString("  Tab       切换标签\n")
+	b.WriteString("  1/2/3/4/5 筛选命令\n\n")
 
-	for _, row := range help {
-		key := styles.GetCategoryActiveStyle().Width(20).Render(row[0])
-		desc := styles.GetDetailValueStyle().Render(row[1])
-		b.WriteString(key + " " + desc + "\n\n")
-	}
+	b.WriteString("管理:\n")
+	b.WriteString("  m         收藏/取消收藏\n")
+	b.WriteString("  5         最近使用\n\n")
 
-	b.WriteString("\n")
-	b.WriteString(styles.GetDimmedItemStyle().Render("按 Esc 或 q 返回"))
+	b.WriteString("系统:\n")
+	b.WriteString("  r         刷新扫描\n")
+	b.WriteString("  ?         显示帮助\n")
+	b.WriteString("  Ctrl+T    切换主题\n")
+	b.WriteString("  Ctrl+F    切换搜索模式\n")
 
-	return b.String()
+	// 计算模态框尺寸
+	dims := calculateModalDimensions(m.width, m.height)
+
+	// 创建模态框
+	modal := createModal("键盘快捷键", b.String(), "按 Esc 或 q 返回", dims)
+
+	return modal.View()
 }
