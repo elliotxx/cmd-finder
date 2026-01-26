@@ -1,26 +1,3 @@
-<!-- OPENSPEC:START -->
-# OpenSpec Instructions
-
-These instructions are for AI assistants working in this project.
-
-Always open `@/openspec/AGENTS.md` when the request:
-- Mentions planning or proposals (words like proposal, spec, change, plan)
-- Introduces new capabilities, breaking changes, architecture shifts, or big performance/security work
-- Sounds ambiguous and you need the authoritative spec before coding
-
-Use `@/openspec/AGENTS.md` to learn:
-- How to create and apply change proposals
-- Spec format and conventions
-- Project structure and guidelines
-
-Keep this managed block so 'openspec update' can refresh the instructions.
-
-<!-- OPENSPEC:END -->
-
-# CLAUDE.md
-
-This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
-
 ## 项目概述
 
 cmdfinder 是一个 macOS 终端 TUI 应用，用于搜索和显示系统 PATH 中已安装的二进制命令。使用 Bubble Tea 框架和 Lip Gloss 样式引擎构建。
@@ -56,14 +33,14 @@ go mod tidy
 ```
 main.go           # 程序入口，创建 Bubble Tea Program
 └── internal/
-    ├── cmdfinder/app.go    # 主应用逻辑 (Model, View, Controller)
-    ├── scanner/scanner.go  # PATH 扫描和命令检测
-    ├── cache/cache.go      # JSON 缓存 (24h TTL, ~/.cmdfinder/cache.json)
-    ├── styles/styles.go    # Lip Gloss 样式和图标
-    ├── fuzzy/fuzzy.go      # 模糊搜索算法
-    ├── favorites/favorites.go  # 收藏夹管理 (~/.cmdfinder/favorites.json)
-    ├── recent/recent.go    # 最近使用记录 (~/.cmdfinder/recent.json)
-    └── ui/components.go    # UI 组件适配器 (textinput, spinner, progress, table, scrollbar)
+├── cmdfinder/app.go    # 主应用逻辑 (Model, View, Controller)
+├── scanner/scanner.go  # PATH 扫描和命令检测
+├── cache/cache.go      # JSON 缓存 (24h TTL, ~/.cmdfinder/cache.json)
+├── styles/styles.go    # Lip Gloss 样式和图标
+├── fuzzy/fuzzy.go      # 模糊搜索算法
+├── favorites/favorites.go  # 收藏夹管理 (~/.cmdfinder/favorites.json)
+├── recent/recent.go    # 最近使用记录 (~/.cmdfinder/recent.json)
+└── ui/components.go    # UI 组件适配器 (textinput, spinner, progress, table, scrollbar)
 ```
 
 **核心类型：**
@@ -79,27 +56,3 @@ main.go           # 程序入口，创建 Bubble Tea Program
 3. 命令分三类：`executable`, `symlink`, `builtin` (scanner.go:20)
 4. 收藏夹数据存储在 `~/.cmdfinder/favorites.json`
 5. 最近使用记录存储在 `~/.cmdfinder/recent.json`
-
-## 键盘快捷键
-
-**导航：**
-- `j`/`↓`: 向下移动
-- `k`/`↑`: 向上移动
-- `Enter`/`l`: 查看详情（记录到最近使用）
-- `Esc`/`q`: 返回/退出
-
-**搜索与过滤：**
-- `/`: 聚焦搜索框
-- `Ctrl+U`: 清除搜索
-- `Tab`: 正向循环切换过滤器（全部→外部→内置→收藏→最近→全部）
-- `Shift+Tab`: 反向循环切换过滤器（全部→最近→收藏→内置→外部→全部）
-- `1`/`2`/`3`/`4`/`5`: 直接切换过滤器（全部/外部/内置/收藏/最近）
-
-**命令管理：**
-- `m`: 收藏/取消收藏当前命令
-
-**系统：**
-- `r`: 刷新扫描
-- `?`: 显示帮助
-- `Ctrl+T`: 切换主题（暗色/亮色）
-- `Ctrl+F`: 切换搜索模式（精确/模糊）

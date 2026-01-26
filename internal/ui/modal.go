@@ -151,7 +151,8 @@ func (m ModalModel) View() string {
 		BorderStyle(lipgloss.RoundedBorder()).
 		BorderForeground(borderColor).
 		Width(m.width).
-		Height(m.height)
+		Height(m.height).
+		UnsetBackground()
 
 	// 构建内容
 	var content strings.Builder
@@ -211,6 +212,7 @@ func (m ModalModel) ViewWithMargins(terminalW, terminalH int) string {
 	contentWidth := max(m.width-4, 10)
 
 	// 渲染边框（带居中边距）
+	// 使用 UnsetBackground 确保边距透明，让底层列表可见
 	borderStyle := lipgloss.NewStyle().
 		BorderStyle(lipgloss.RoundedBorder()).
 		BorderForeground(borderColor).
@@ -219,7 +221,8 @@ func (m ModalModel) ViewWithMargins(terminalW, terminalH int) string {
 		MarginLeft(marginH).
 		MarginRight(marginH).
 		MarginTop(marginV).
-		MarginBottom(marginV)
+		MarginBottom(marginV).
+		UnsetBackground()
 
 	// 构建内容
 	var content strings.Builder
@@ -236,7 +239,7 @@ func (m ModalModel) ViewWithMargins(terminalW, terminalH int) string {
 	if len(bodyContent) > contentWidth*m.height {
 		lines := strings.Split(bodyContent, "\n")
 		maxLines := m.height - 4
-		if len(lines) > maxLines {
+		if maxLines > 0 && len(lines) > maxLines {
 			bodyContent = strings.Join(lines[:maxLines], "\n")
 		}
 	}
