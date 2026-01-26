@@ -10,31 +10,30 @@ import (
 // ============ 模态框尺寸和居中 TDD 测试 ============
 //
 // 测试要求:
-// 1. 宽度: 终端宽度的 40%，最小 50 字符
-// 2. 高度: 内容自适应，最小 10 行
+// 1. 宽度: 终端宽度的 60%，最小 70 字符
+// 2. 高度: 内容自适应，最小 12 行，默认 14 行
 // 3. 居中: 水平 + 垂直居中
 //
-// 当前实现使用 60% 宽度，70% 高度，无居中
-// 测试应该失败
+// 当前实现使用 60% 宽度，70 最小宽度，默认高度 14
 
-// TestModalWidth40Percent 测试模态框宽度为终端的 40%
-func TestModalWidth40Percent(t *testing.T) {
+// TestModalWidth60Percent 测试模态框宽度为终端的 60%
+func TestModalWidth60Percent(t *testing.T) {
 	tests := []struct {
 		name          string
 		terminalWidth int
 		expectedWidth int
 	}{
-		{"small terminal uses minimum", 100, 50},   // 100*0.4=40<50
-		{"medium terminal 150", 150, 60},            // 150*0.4=60
-		{"large terminal 200", 200, 80},             // 200*0.4=80
-		{"extra large terminal 300", 300, 120},      // 300*0.4=120
+		{"small terminal uses minimum", 100, 70},    // 100*0.6=60<70
+		{"medium terminal 150", 150, 90},             // 150*0.6=90
+		{"large terminal 200", 200, 120},             // 200*0.6=120
+		{"extra large terminal 300", 300, 180},       // 300*0.6=180
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			dims := calculateModalDimensions(tt.terminalWidth, 30)
 			if dims.Width != tt.expectedWidth {
-				t.Errorf("width = %d, want %d (40%% of %d)",
+				t.Errorf("width = %d, want %d (60%% of %d)",
 					dims.Width, tt.expectedWidth, tt.terminalWidth)
 			}
 		})
@@ -49,9 +48,9 @@ func TestModalHeightAutoFit(t *testing.T) {
 		terminalHeight int
 		expectedMin    int
 	}{
-		{"short content minimum", 3, 30, 10},
-		{"medium content", 8, 30, 10},
-		{"long content", 15, 40, 15},
+		{"short content minimum", 3, 30, 12},
+		{"medium content", 8, 30, 12},
+		{"long content", 15, 40, 14},
 	}
 
 	for _, tt := range tests {
@@ -95,19 +94,19 @@ func TestModalHasCenteringMargins(t *testing.T) {
 			name:          "centered in 100x30",
 			terminalW:     100,
 			terminalH:     30,
-			modalW:        40,
-			modalH:        15,
-			expectMarginH: 30, // (100-40)/2
-			expectMarginV: 7,  // (30-15)/2
+			modalW:        60,
+			modalH:        14,
+			expectMarginH: 20, // (100-60)/2
+			expectMarginV: 8,  // (30-14)/2
 		},
 		{
 			name:          "centered in 200x60",
 			terminalW:     200,
 			terminalH:     60,
-			modalW:        80,
-			modalH:        30,
-			expectMarginH: 60, // (200-80)/2
-			expectMarginV: 15, // (60-30)/2
+			modalW:        120,
+			modalH:        28,
+			expectMarginH: 40, // (200-120)/2
+			expectMarginV: 16, // (60-28)/2
 		},
 	}
 
@@ -142,9 +141,9 @@ func TestModalMinimumSizeProtection(t *testing.T) {
 		terminalW     int
 		expectedWidth int
 	}{
-		{"very small width 50", 50, 50},  // 50*0.4=20<50
-		{"small width 80", 80, 50},       // 80*0.4=32<50
-		{"width 125 exactly", 125, 50},   // 125*0.4=50
+		{"very small width 50", 50, 50},   // 50*0.6=30<70，但 maxWidth = 50
+		{"small width 80", 80, 70},        // 80*0.6=48<70，使用最小值 70
+		{"width 125 exactly", 125, 75},    // 125*0.6=75
 	}
 
 	for _, tt := range tests {

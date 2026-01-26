@@ -12,7 +12,6 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/bubbles/progress"
 	"github.com/charmbracelet/bubbles/spinner"
-	"github.com/charmbracelet/bubbles/table"
 	"github.com/charmbracelet/bubbles/textinput"
 	"github.com/charmbracelet/lipgloss"
 	"github.com/elliotxx/cmd-finder/internal/cache"
@@ -39,7 +38,6 @@ type Filter int
 const (
 	FilterAll Filter = iota
 	FilterExternal
-	FilterBuiltin
 	FilterFavorites
 	FilterRecent
 )
@@ -112,10 +110,9 @@ type Model struct {
 	opacity       float64
 
 	// UI 组件
-	loadingSpinner  spinner.Model
-	scanProgress    progress.Model
-	detailTable     table.Model
-	listScrollbar   ui.ScrollbarModel
+	loadingSpinner spinner.Model
+	scanProgress   progress.Model
+	listScrollbar  ui.ScrollbarModel
 
 	// 尺寸
 	width  int
@@ -203,11 +200,96 @@ func NewModel() Model {
 		opacity:       0.0,
 		loadingSpinner:  ui.NewSpinner(),
 		scanProgress:    progress.New(),
-		detailTable:     table.New(),
 		listScrollbar:   ui.NewScrollbar(),
 		width:           80,
 		height:          24,
 	}
+}
+
+// renderDetailContent 渲染详情内容（手动格式化，不依赖 table 组件）
+//
+// 设计原则：
+// - 无背景色块，保持简洁
+// - 固定标签列宽，值列对齐
+// - 行间有适度间距
+// renderDetailContent 渲染详情内容
+func renderDetailContent(cmd scanner.CommandInfo, contentWidth int) string {
+	theme := styles.GetCurrentTheme()
+
+	labelStyle := lipgloss.NewStyle().
+		Foreground(theme.Secondary).
+		Width(11).
+		Align(lipgloss.Right)
+
+	valueStyle := lipgloss.NewStyle().
+		Foreground(theme.Foreground)
+
+	// 文件大小格式化
+	size := fmt.Sprintf("%d bytes", cmd.Size)
+	if cmd.Size > 1024 {
+		size = fmt.Sprintf("%.1f KB", float64(cmd.Size)/1024)
+	}
+	if cmd.Size > 1024*1024 {
+		size = fmt.Sprintf("%.1f MB", float64(cmd.Size)/(1024*1024))
+	}
+
+	// 类型标签
+	typeLabel := "可执行文件"
+	if cmd.Type == "builtin" {
+		typeLabel = "Shell 内置命令"
+	} else if cmd.Type == "symlink" {
+		typeLabel = "符号链接"
+	}
+
+	// 路径截断
+	path := cmd.Path
+	maxPathLen := contentWidth - 14
+	if len(path) > maxPathLen {
+		path = "..." + path[len(path)-maxPathLen+3:]
+	}
+
+	// 来源目录截断
+	sourceDir := cmd.SourceDir
+	if len(sourceDir) > maxPathLen {
+		sourceDir = "..." + sourceDir[len(sourceDir)-maxPathLen+3:]
+	}
+
+	var b strings.Builder
+	b.WriteString(labelStyle.Render(styles.Icons.Command+" 命令名"))
+	b.WriteString("  ")
+	b.WriteString(valueStyle.Render(cmd.Name))
+	b.WriteString("\n\n")
+
+	b.WriteString(labelStyle.Render(styles.Icons.Path+" 路径"))
+	b.WriteString("  ")
+	b.WriteString(valueStyle.Render(path))
+	b.WriteString("\n")
+
+	b.WriteString(labelStyle.Render(styles.Icons.Size+" 大小"))
+	b.WriteString("  ")
+	b.WriteString(valueStyle.Render(size))
+	b.WriteString("\n")
+
+	b.WriteString(labelStyle.Render(styles.Icons.Mode+" 权限"))
+	b.WriteString("  ")
+	b.WriteString(valueStyle.Render(cmd.Mode))
+	b.WriteString("\n")
+
+	b.WriteString(labelStyle.Render(styles.Icons.Type+" 类型"))
+	b.WriteString("  ")
+	b.WriteString(valueStyle.Render(typeLabel))
+	b.WriteString("\n")
+
+	b.WriteString(labelStyle.Render(styles.Icons.Directory+" 来源"))
+	b.WriteString("  ")
+	b.WriteString(valueStyle.Render(sourceDir))
+	b.WriteString("\n")
+
+	b.WriteString(labelStyle.Render(styles.Icons.Clock+" 扫描时间"))
+	b.WriteString("  ")
+	b.WriteString(valueStyle.Render(cmd.ScannedAt.Format("2006-01-02 15:04:05")))
+
+	return b.String()
 }
 
 // Init 初始化
@@ -497,12 +579,6 @@ func (m Model) handleListViewKeys(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 				m.cursor = 0
 				m.scroll = 0
 				return m, nil
-			case '3':
-				m.currentFilter = FilterBuiltin
-				m.applyFilter()
-				m.cursor = 0
-				m.scroll = 0
-				return m, nil
 			case '4':
 				m.currentFilter = FilterFavorites
 				m.applyFilter()
@@ -580,8 +656,6 @@ func (m *Model) cycleFilter() {
 	case FilterAll:
 		m.currentFilter = FilterExternal
 	case FilterExternal:
-		m.currentFilter = FilterBuiltin
-	case FilterBuiltin:
 		m.currentFilter = FilterFavorites
 	case FilterFavorites:
 		m.currentFilter = FilterRecent
@@ -599,8 +673,6 @@ func (m *Model) cycleFilterReverse() {
 	case FilterRecent:
 		m.currentFilter = FilterFavorites
 	case FilterFavorites:
-		m.currentFilter = FilterBuiltin
-	case FilterBuiltin:
 		m.currentFilter = FilterExternal
 	case FilterExternal:
 		m.currentFilter = FilterAll
@@ -689,10 +761,8 @@ func (m *Model) applyFilter() {
 			if cmd.Type == "builtin" {
 				continue
 			}
-		case FilterBuiltin:
-			if cmd.Type != "builtin" {
-				continue
-			}
+		case FilterFavorites, FilterRecent:
+			// 收藏和最近使用不过滤类型
 		}
 		typeFiltered = append(typeFiltered, cmd)
 	}
@@ -871,22 +941,29 @@ func (m Model) saveThemeAndQuit() tea.Cmd {
 
 // calculateModalDimensions 计算模态对话框的尺寸
 //
-// 宽度为终端宽度的 40%，最小 50 字符
-// 高度根据内容自适应，最小 10 行
+// 宽度为终端宽度的 60%，最小 70 字符（最大不超过终端宽度-4）
+// 高度根据内容自适应，最小 12 行
 // width: 终端宽度
 // height: 终端高度
 // 返回: ModalDimensions 包含计算后的宽度和高度
 func calculateModalDimensions(width, height int) ui.ModalDimensions {
-	// 宽度 = 终端宽度 × 40%，最小 50 字符
-	modalWidth := int(float64(width) * 0.4)
-	if modalWidth < 50 {
-		modalWidth = 50
+	// 宽度 = 终端宽度 × 60%，最小 70 字符
+	modalWidth := int(float64(width) * 0.6)
+	if modalWidth < 70 {
+		modalWidth = 70
+	}
+	// 确保模态框宽度不超过终端可用空间
+	maxWidth := width - 4
+	if maxWidth < 50 {
+		maxWidth = 50 // 确保有最小可用空间
+	}
+	if modalWidth > maxWidth {
+		modalWidth = maxWidth
 	}
 
-	// 高度根据内容自适应，最小 10 行
-	// 详情内容通常 8-10 行，帮助内容 15-20 行
-	modalHeight := 15 // 默认高度
-	if height < 15 {
+	// 高度根据内容自适应，最小 12 行
+	modalHeight := 14 // 默认高度（详情视图需要更多行）
+	if height < 14 {
 		modalHeight = 10
 	}
 
@@ -1020,11 +1097,8 @@ func (m Model) renderListView() string {
 // renderCategoryBar 渲染分类栏
 func (m Model) renderCategoryBar() string {
 	externalCount := 0
-	builtinCount := 0
 	for _, cmd := range m.commands {
-		if cmd.Type == "builtin" {
-			builtinCount++
-		} else {
+		if cmd.Type != "builtin" {
 			externalCount++
 		}
 	}
@@ -1044,13 +1118,6 @@ func (m Model) renderCategoryBar() string {
 		ext = activeStyle.Render("□ 外部 " + fmt.Sprint(externalCount))
 	} else {
 		ext = filterStyle.Render("□ 外部 " + fmt.Sprint(externalCount))
-	}
-
-	bln := "内置"
-	if m.currentFilter == FilterBuiltin {
-		bln = activeStyle.Render("□ 内置 " + fmt.Sprint(builtinCount))
-	} else {
-		bln = filterStyle.Render("□ 内置 " + fmt.Sprint(builtinCount))
 	}
 
 	// 收藏夹
@@ -1080,7 +1147,7 @@ func (m Model) renderCategoryBar() string {
 		rec = filterStyle.Render("🕐 最近 " + fmt.Sprint(recentCount))
 	}
 
-	return lipgloss.JoinHorizontal(lipgloss.Top, all, "  ", ext, "  ", bln, "  ", fav, "  ", rec)
+	return lipgloss.JoinHorizontal(lipgloss.Top, all, "  ", ext, "  ", fav, "  ", rec)
 }
 
 // renderScanning 渲染扫描中状态
@@ -1208,11 +1275,8 @@ func (m Model) renderDimmedListView() string {
 // renderDimmedCategoryBar 渲染暗淡的分类栏
 func (m Model) renderDimmedCategoryBar() string {
 	externalCount := 0
-	builtinCount := 0
 	for _, cmd := range m.commands {
-		if cmd.Type == "builtin" {
-			builtinCount++
-		} else {
+		if cmd.Type != "builtin" {
 			externalCount++
 		}
 	}
@@ -1233,13 +1297,6 @@ func (m Model) renderDimmedCategoryBar() string {
 		ext = activeStyle.Render("□ 外部 " + fmt.Sprint(externalCount))
 	} else {
 		ext = filterStyle.Render("□ 外部 " + fmt.Sprint(externalCount))
-	}
-
-	bln := "内置"
-	if m.currentFilter == FilterBuiltin {
-		bln = activeStyle.Render("□ 内置 " + fmt.Sprint(builtinCount))
-	} else {
-		bln = filterStyle.Render("□ 内置 " + fmt.Sprint(builtinCount))
 	}
 
 	// 收藏夹
@@ -1266,20 +1323,18 @@ func (m Model) renderDimmedCategoryBar() string {
 		rec = filterStyle.Render("🕐 最近 " + fmt.Sprint(recentCount))
 	}
 
-	return dimmedStyle.Render(lipgloss.JoinHorizontal(lipgloss.Top, all, "  ", ext, "  ", bln, "  ", fav, "  ", rec))
+	return dimmedStyle.Render(lipgloss.JoinHorizontal(lipgloss.Top, all, "  ", ext, "  ", fav, "  ", rec))
 }
 
 // renderListWithModal 渲染列表视图，模态框浮在暗淡列表上方
 //
-// 使用 ANSI 转义序列将光标移动到模态框位置，
-// 然后输出模态框内容，实现模态框浮在列表上方的效果。
+// 渲染完整的暗淡列表，模态框使用实心背景覆盖下方内容。
 func (m Model) renderListWithModal(modalView string, modalDims ui.ModalDimensions, modalTop, modalLeft int) string {
 	var b strings.Builder
 	theme := styles.GetCurrentTheme()
 	dimmedStyle := styles.GetDimmedItemStyle()
 
-	// 1. 渲染完整的暗淡列表视图
-	// 标题栏
+	// 1. 渲染列表头部（标题、搜索框、分类栏）
 	title := styles.GetTitleStyle().Render("🔍 Binary Command Finder")
 	if m.width > len(title)+20 {
 		title += lipgloss.NewStyle().Foreground(theme.Muted).Render(" [? 帮助]")
@@ -1302,25 +1357,13 @@ func (m Model) renderListWithModal(modalView string, modalDims ui.ModalDimension
 	b.WriteString(m.renderDimmedCategoryBar())
 	b.WriteString("\n\n")
 
-	// 命令列表（暗淡效果）
-	visibleHeight := m.height - 12 // 预留空间给头部、模态框和底部状态栏
-	if visibleHeight < 5 {
-		visibleHeight = 5
-	}
-
+	// 2. 渲染命令列表（暗淡效果）
 	if m.scanning {
 		b.WriteString(dimmedStyle.Render(m.loadingSpinner.View() + " 正在扫描系统命令..."))
 	} else if len(m.filtered) == 0 {
 		b.WriteString(dimmedStyle.Render("没有找到命令"))
 	} else {
-		start := m.scroll
-		end := start + visibleHeight
-		if end > len(m.filtered) {
-			end = len(m.filtered)
-		}
-
-		for i := start; i < end; i++ {
-			cmd := m.filtered[i]
+		for _, cmd := range m.filtered {
 			itemStyle := dimmedStyle
 
 			icon := styles.Icons.External
@@ -1347,20 +1390,11 @@ func (m Model) renderListWithModal(modalView string, modalDims ui.ModalDimension
 		}
 	}
 
-	// 2. 使用 ANSI 转义序列移动光标到模态框位置
-	// 先移到行首，然后上移到模态框顶部
-	b.WriteString(cursorMoveToBeginning())
-	b.WriteString(cursorMoveUp(visibleHeight + 3)) // +3 是搜索框和分类栏之间的空行
-
-	// 3. 移动到模态框水平位置
-	if modalLeft > 0 {
-		b.WriteString(strings.Repeat(" ", modalLeft))
-	}
-
-	// 4. 输出模态框
+	// 3. 输出模态框（实心背景会覆盖下方列表）
 	b.WriteString(modalView)
+	b.WriteString("\n")
 
-	// 5. 底部状态栏
+	// 4. 底部状态栏
 	searchModeStr := m.searchMode.String()
 	left := fmt.Sprintf("↓↑:导航  Tab:切换标签  Enter:详情  /:搜索  r:刷新  ?:帮助  Ctrl+T:主题  Ctrl+F:%s模式", searchModeStr)
 	right := ""
@@ -1379,20 +1413,9 @@ func (m Model) renderListWithModal(modalView string, modalDims ui.ModalDimension
 	if right != "" {
 		statusBar += lipgloss.NewStyle().Foreground(theme.Muted).Render("  " + right)
 	}
-	b.WriteString("\n")
 	b.WriteString(dimmedStyle.Render(statusBar))
 
 	return b.String()
-}
-
-// cursorMoveUp moves cursor up by n lines using ANSI escape sequence
-func cursorMoveUp(n int) string {
-	return fmt.Sprintf("\x1b[%dF", n)
-}
-
-// cursorMoveToBeginning moves cursor to beginning of line
-func cursorMoveToBeginning() string {
-	return "\x1b[G"
 }
 
 // renderStatusBar 渲染状态栏
@@ -1421,7 +1444,7 @@ func (m Model) renderStatusBar() string {
 	return statusBar
 }
 
-// renderDetailView 渲染详情视图（模态框浮在暗淡列表上方）
+// renderDetailView 渲染详情视图
 func (m Model) renderDetailView() string {
 	if m.selectedCmd == nil {
 		return styles.GetErrorStyle().Render("未选择命令")
@@ -1438,66 +1461,38 @@ func (m Model) renderDetailView() string {
 		marginH = 0
 	}
 
-	// 构建模态内容
+	// 渲染详情内容
 	cmd := *m.selectedCmd
-	var modalContent strings.Builder
+	contentWidth := dims.Width - 4
+	detailContent := renderDetailContent(cmd, contentWidth)
 
-	// 截断长路径
-	maxPathLen := dims.Width - 15
-	path := cmd.Path
-	if len(path) > maxPathLen {
-		path = "..." + path[len(path)-maxPathLen+3:]
-	}
-
-	modalContent.WriteString(fmt.Sprintf("%s 命令名: %s\n\n", styles.Icons.Command, cmd.Name))
-	modalContent.WriteString(fmt.Sprintf("%s 路径: %s\n\n", styles.Icons.Path, path))
-
-	// 文件大小
-	size := fmt.Sprintf("%d bytes", cmd.Size)
-	if cmd.Size > 1024 {
-		size = fmt.Sprintf("%.1f KB", float64(cmd.Size)/1024)
-	}
-	if cmd.Size > 1024*1024 {
-		size = fmt.Sprintf("%.1f MB", float64(cmd.Size)/(1024*1024))
-	}
-	modalContent.WriteString(fmt.Sprintf("%s 大小: %s\n\n", styles.Icons.Size, size))
-	modalContent.WriteString(fmt.Sprintf("%s 权限: %s\n\n", styles.Icons.Mode, cmd.Mode))
-
-	// 类型
-	typeLabel := "可执行文件"
-	if cmd.Type == "builtin" {
-		typeLabel = "Shell 内置命令"
-	} else if cmd.Type == "symlink" {
-		typeLabel = "符号链接"
-	}
-	modalContent.WriteString(fmt.Sprintf("%s 类型: %s\n\n", styles.Icons.Type, typeLabel))
-
-	// 截断来源目录
-	sourceDir := cmd.SourceDir
-	if len(sourceDir) > maxPathLen {
-		sourceDir = "..." + sourceDir[len(sourceDir)-maxPathLen+3:]
-	}
-	modalContent.WriteString(fmt.Sprintf("%s 来源: %s\n\n", styles.Icons.Directory, sourceDir))
-	modalContent.WriteString(fmt.Sprintf("%s 扫描时间: %s\n\n", styles.Icons.Clock, cmd.ScannedAt.Format("2006-01-02 15:04:05")))
-	modalContent.WriteString("提示: 按 Enter 执行命令，Esc 返回")
+	// 组合内容和页脚
+	theme := styles.GetCurrentTheme()
+	footerStyle := lipgloss.NewStyle().Foreground(theme.Muted)
+	footer := footerStyle.Render("Enter 执行  •  Esc 返回")
+	modalContent := detailContent + "\n\n" + footer
 
 	// 创建模态框
-	modal := createModal(cmd.Name+" 命令详情", modalContent.String(), "按 Enter 执行命令，Esc 返回", dims)
+	modal := createModal(cmd.Name+" 命令详情", modalContent, "", dims)
 
 	// 渲染模态框（带边距定位）
 	modalView := modal.ViewWithMargins(m.width, m.height)
 
-	// 组合渲染：列表 + 光标移动 + 模态 + 光标移动 + 剩余列表
+	// 组合渲染：列表 + 模态
 	return m.renderListWithModal(modalView, dims, marginV, marginH)
 }
 
-// renderHelpView 渲染帮助视图（模态框浮在暗淡列表上方）
+// renderHelpView 渲染帮助视图
 func (m Model) renderHelpView() string {
 	// 计算模态框位置
 	dims := calculateModalDimensions(m.width, m.height)
 	marginV := (m.height - dims.Height) / 2
 	if marginV < 0 {
 		marginV = 0
+	}
+	marginH := (m.width - dims.Width) / 2
+	if marginH < 0 {
+		marginH = 0
 	}
 
 	// 构建模态内容
@@ -1514,10 +1509,10 @@ func (m Model) renderHelpView() string {
 	modalContent.WriteString("  /         聚焦搜索框\n")
 	modalContent.WriteString("  Ctrl+U    清除搜索\n")
 	modalContent.WriteString("  Tab       切换标签\n")
-	modalContent.WriteString("  1/2/3/4/5 筛选命令\n\n")
+	modalContent.WriteString("  1/2/3/4  筛选命令\n\n")
 	modalContent.WriteString("管理:\n")
 	modalContent.WriteString("  m         收藏/取消收藏\n")
-	modalContent.WriteString("  5         最近使用\n\n")
+	modalContent.WriteString("  4         最近使用\n\n")
 	modalContent.WriteString("系统:\n")
 	modalContent.WriteString("  r         刷新扫描\n")
 	modalContent.WriteString("  ?         显示帮助\n")
@@ -1527,11 +1522,11 @@ func (m Model) renderHelpView() string {
 	// 创建模态框
 	modal := createModal("键盘快捷键", modalContent.String(), "按 Esc 或 q 返回", dims)
 
-	// 渲染模态框
-	modalView := modal.View()
+	// 渲染模态框（带边距定位）
+	modalView := modal.ViewWithMargins(m.width, m.height)
 
-	// 组合渲染
-	return m.renderListWithFloatingModal(modalView, dims, marginV)
+	// 组合渲染：列表 + 模态
+	return m.renderListWithModal(modalView, dims, marginV, marginH)
 }
 
 // renderListWithFloatingModal 渲染列表，模态框浮在中间

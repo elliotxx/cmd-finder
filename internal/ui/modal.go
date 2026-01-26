@@ -176,11 +176,11 @@ func (m ModalModel) View() string {
 		}
 	}
 	content.WriteString(bodyContent)
-	content.WriteString("\n\n")
 
 	// 页脚
 	footerStyle := lipgloss.NewStyle().
 		Foreground(theme.Muted)
+	content.WriteString("\n\n")
 	content.WriteString(footerStyle.Render(" "+m.footer))
 
 	return borderStyle.Render(content.String())
@@ -190,13 +190,16 @@ func (m ModalModel) View() string {
 //
 // terminalW: 终端宽度
 // terminalH: 终端高度
-// 返回: 居中显示的模态框内容
+// 返回: 居中显示的模态框内容（从终端顶部开始渲染）
 func (m ModalModel) ViewWithMargins(terminalW, terminalH int) string {
 	if !m.isOpen {
 		return ""
 	}
 
-	// 计算居中边距
+	theme := styles.GetCurrentTheme()
+	borderColor := theme.Muted
+
+	// 计算居中位置
 	marginH := (terminalW - m.width) / 2
 	marginV := (terminalH - m.height) / 2
 	if marginH < 0 {
@@ -206,51 +209,57 @@ func (m ModalModel) ViewWithMargins(terminalW, terminalH int) string {
 		marginV = 0
 	}
 
-	theme := styles.GetCurrentTheme()
-	borderColor := theme.Muted
-
-	// 计算内容区域宽度
-	contentWidth := slices.Max([]int{m.width - 4, 10})
-
-	// 渲染边框（带居中边距）
-	// 使用 UnsetBackground 确保边距透明，让底层列表可见
+	// 使用 MarginLeft 水平定位
 	borderStyle := lipgloss.NewStyle().
 		BorderStyle(lipgloss.RoundedBorder()).
 		BorderForeground(borderColor).
 		Width(m.width).
 		Height(m.height).
 		MarginLeft(marginH).
-		MarginRight(marginH).
-		MarginTop(marginV).
-		MarginBottom(marginV).
-		UnsetBackground()
+		Padding(1, 2)
 
 	// 构建内容
 	var content strings.Builder
 
-	// 标题行
+	// 标题
 	titleStyle := lipgloss.NewStyle().
 		Foreground(theme.Accent).
 		Bold(true)
-	content.WriteString(titleStyle.Render(" "+m.title+" "))
+	content.WriteString(titleStyle.Render(m.title))
 	content.WriteString("\n\n")
 
-	// 主体内容
-	bodyContent := m.content
-	if len(bodyContent) > contentWidth*m.height {
-		lines := strings.Split(bodyContent, "\n")
-		maxLines := m.height - 4
-		if maxLines > 0 && len(lines) > maxLines {
-			bodyContent = strings.Join(lines[:maxLines], "\n")
-		}
-	}
-	content.WriteString(bodyContent)
-	content.WriteString("\n\n")
+	// 内容
+	content.WriteString(m.content)
 
 	// 页脚
-	footerStyle := lipgloss.NewStyle().
-		Foreground(theme.Muted)
-	content.WriteString(footerStyle.Render(" "+m.footer))
+	if m.footer != "" {
+		footerStyle := lipgloss.NewStyle().
+			Foreground(theme.Muted)
+		content.WriteString("\n\n")
+		content.WriteString(footerStyle.Render(m.footer))
+	}
 
-	return borderStyle.Render(content.String())
+	// 渲染模态框
+	modal := borderStyle.Render(content.String())
+
+	// 垂直定位：从终端顶部开始，先添加换行符
+	// 然后渲染模态框
+	// 最后填充空格覆盖下面的内容
+	var result strings.Builder
+
+	// 顶部换行（垂直居中）
+	result.WriteString(strings.Repeat("\n", marginV))
+
+	// 模态框
+	result.WriteString(modal)
+	result.WriteString("\n")
+
+	// 底部填充（覆盖下面的内容）
+	fillLines := terminalH - marginV - m.height
+	for i := 0; i < fillLines; i++ {
+		result.WriteString(strings.Repeat(" ", terminalW))
+		result.WriteString("\n")
+	}
+
+	return result.String()
 }

@@ -8,7 +8,6 @@ import (
 	"time"
 
 	tea "github.com/charmbracelet/bubbletea"
-	"github.com/charmbracelet/bubbles/table"
 	"github.com/elliotxx/cmd-finder/internal/cache"
 	"github.com/elliotxx/cmd-finder/internal/favorites"
 	"github.com/elliotxx/cmd-finder/internal/recent"
@@ -268,7 +267,7 @@ func TestUpdate_KeyMsg_1_SetsFilterToAll(t *testing.T) {
 	model := NewModel()
 	// 导航模式下 1 键才切换过滤（搜索模式下 1 会被添加到搜索框）
 	model.searchFocus = false
-	model.currentFilter = FilterBuiltin
+	model.currentFilter = FilterFavorites
 
 	msg := tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'1'}}
 	newModel, _ := model.Update(msg)
@@ -299,19 +298,19 @@ func TestUpdate_KeyMsg_2_SetsFilterToExternal(t *testing.T) {
 	}
 }
 
-// TestUpdate_KeyMsg_3_SetsFilterToBuiltin 测试 3 键设置过滤器为内置
-func TestUpdate_KeyMsg_3_SetsFilterToBuiltin(t *testing.T) {
+// TestUpdate_KeyMsg_4_SetsFilterToFavorites 测试 4 键设置过滤器为收藏
+func TestUpdate_KeyMsg_4_SetsFilterToFavorites(t *testing.T) {
 	styles.SetTheme("light")
 	model := NewModel()
-	// 导航模式下 3 键才切换过滤（搜索模式下 3 会被添加到搜索框）
+	// 导航模式下 4 键才切换过滤（搜索模式下 4 会被添加到搜索框）
 	model.searchFocus = false
 
-	msg := tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'3'}}
+	msg := tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'4'}}
 	newModel, _ := model.Update(msg)
 
 	newModelTyped := newModel.(Model)
-	if newModelTyped.currentFilter != FilterBuiltin {
-		t.Errorf("expected filter to be Builtin, got %d", newModelTyped.currentFilter)
+	if newModelTyped.currentFilter != FilterFavorites {
+		t.Errorf("expected filter to be Favorites, got %d", newModelTyped.currentFilter)
 	}
 }
 
@@ -368,26 +367,6 @@ func TestApplyFilter_WithExternalFilter_FiltersCorrectly(t *testing.T) {
 		if cmd.Type == "builtin" {
 			t.Errorf("unexpected builtin command in filtered list: %s", cmd.Name)
 		}
-	}
-}
-
-// TestApplyFilter_WithBuiltinFilter_FiltersCorrectly 测试内置过滤器正确过滤
-func TestApplyFilter_WithBuiltinFilter_FiltersCorrectly(t *testing.T) {
-	model := NewModel()
-	model.commands = []scanner.CommandInfo{
-		{Name: "test1", Path: "/bin/test1", Type: "executable"},
-		{Name: "echo", Path: "(builtin)", Type: "builtin"},
-		{Name: "test2", Path: "/bin/test2", Type: "executable"},
-	}
-	model.currentFilter = FilterBuiltin
-	model.applyFilter()
-
-	if len(model.filtered) != 1 {
-		t.Errorf("expected 1 filtered command, got %d", len(model.filtered))
-	}
-
-	if model.filtered[0].Type != "builtin" {
-		t.Errorf("expected builtin command, got %s", model.filtered[0].Type)
 	}
 }
 
@@ -968,32 +947,25 @@ func TestUpdate_KeyMsg_Tab_CyclesFilter(t *testing.T) {
 		t.Errorf("expected filter to be External after first Tab, got %d", newModelTyped.currentFilter)
 	}
 
-	// Tab: External -> Builtin
+	// Tab: External -> Favorites (现在有4个过滤器)
 	newModel2, _ := newModelTyped.Update(msg)
 	newModel2Typed := newModel2.(Model)
-	if newModel2Typed.currentFilter != FilterBuiltin {
-		t.Errorf("expected filter to be Builtin after second Tab, got %d", newModel2Typed.currentFilter)
-	}
-
-	// Tab: Builtin -> Favorites (现在有5个过滤器)
-	newModel3, _ := newModel2Typed.Update(msg)
-	newModel3Typed := newModel3.(Model)
-	if newModel3Typed.currentFilter != FilterFavorites {
-		t.Errorf("expected filter to be Favorites after third Tab, got %d", newModel3Typed.currentFilter)
+	if newModel2Typed.currentFilter != FilterFavorites {
+		t.Errorf("expected filter to be Favorites after second Tab, got %d", newModel2Typed.currentFilter)
 	}
 
 	// Tab: Favorites -> Recent
-	newModel4, _ := newModel3Typed.Update(msg)
-	newModel4Typed := newModel4.(Model)
-	if newModel4Typed.currentFilter != FilterRecent {
-		t.Errorf("expected filter to be Recent after fourth Tab, got %d", newModel4Typed.currentFilter)
+	newModel3, _ := newModel2Typed.Update(msg)
+	newModel3Typed := newModel3.(Model)
+	if newModel3Typed.currentFilter != FilterRecent {
+		t.Errorf("expected filter to be Recent after third Tab, got %d", newModel3Typed.currentFilter)
 	}
 
 	// Tab: Recent -> All (循环回起点)
-	newModel5, _ := newModel4Typed.Update(msg)
-	newModel5Typed := newModel5.(Model)
-	if newModel5Typed.currentFilter != FilterAll {
-		t.Errorf("expected filter to be All after fifth Tab (cycle back), got %d", newModel5Typed.currentFilter)
+	newModel4, _ := newModel3Typed.Update(msg)
+	newModel4Typed := newModel4.(Model)
+	if newModel4Typed.currentFilter != FilterAll {
+		t.Errorf("expected filter to be All after fourth Tab (cycle back), got %d", newModel4Typed.currentFilter)
 	}
 }
 
@@ -1712,36 +1684,29 @@ func TestTabKey_CyclesAllFilters(t *testing.T) {
 		t.Errorf("expected External after first Tab, got %d", newModelTyped.currentFilter)
 	}
 
-	// Tab: External -> Builtin
+	// Tab: External -> Favorites (现在有4个过滤器)
 	newModel2, _ := newModelTyped.Update(msg)
 	newModel2Typed := newModel2.(Model)
-	if newModel2Typed.currentFilter != FilterBuiltin {
-		t.Errorf("expected Builtin after second Tab, got %d", newModel2Typed.currentFilter)
-	}
-
-	// Tab: Builtin -> Favorites
-	newModel3, _ := newModel2Typed.Update(msg)
-	newModel3Typed := newModel3.(Model)
-	if newModel3Typed.currentFilter != FilterFavorites {
-		t.Errorf("expected Favorites after third Tab, got %d", newModel3Typed.currentFilter)
+	if newModel2Typed.currentFilter != FilterFavorites {
+		t.Errorf("expected Favorites after second Tab, got %d", newModel2Typed.currentFilter)
 	}
 
 	// Tab: Favorites -> Recent
-	newModel4, _ := newModel3Typed.Update(msg)
-	newModel4Typed := newModel4.(Model)
-	if newModel4Typed.currentFilter != FilterRecent {
-		t.Errorf("expected Recent after fourth Tab, got %d", newModel4Typed.currentFilter)
+	newModel3, _ := newModel2Typed.Update(msg)
+	newModel3Typed := newModel3.(Model)
+	if newModel3Typed.currentFilter != FilterRecent {
+		t.Errorf("expected Recent after third Tab, got %d", newModel3Typed.currentFilter)
 	}
 
 	// Tab: Recent -> All (循环回起点)
-	newModel5, _ := newModel4Typed.Update(msg)
-	newModel5Typed := newModel5.(Model)
-	if newModel5Typed.currentFilter != FilterAll {
-		t.Errorf("expected All after fifth Tab (cycle back), got %d", newModel5Typed.currentFilter)
+	newModel4, _ := newModel3Typed.Update(msg)
+	newModel4Typed := newModel4.(Model)
+	if newModel4Typed.currentFilter != FilterAll {
+		t.Errorf("expected All after fourth Tab (cycle back), got %d", newModel4Typed.currentFilter)
 	}
 }
 
-// TestShiftTabKey_ReverseCyclesAllFilters 测试 Shift+Tab 键反向循环切换所有 5 个过滤器
+// TestShiftTabKey_ReverseCyclesAllFilters 测试 Shift+Tab 键反向循环切换所有 4 个过滤器
 func TestShiftTabKey_ReverseCyclesAllFilters(t *testing.T) {
 	styles.SetTheme("light")
 	model := NewModel()
@@ -1766,25 +1731,18 @@ func TestShiftTabKey_ReverseCyclesAllFilters(t *testing.T) {
 		t.Errorf("expected Favorites after second Shift+Tab, got %d", newModel2Typed.currentFilter)
 	}
 
-	// Shift+Tab: Favorites -> Builtin
+	// Shift+Tab: Favorites -> External (现在有4个过滤器)
 	newModel3, _ := newModel2Typed.Update(msg)
 	newModel3Typed := newModel3.(Model)
-	if newModel3Typed.currentFilter != FilterBuiltin {
-		t.Errorf("expected Builtin after third Shift+Tab, got %d", newModel3Typed.currentFilter)
-	}
-
-	// Shift+Tab: Builtin -> External
-	newModel4, _ := newModel3Typed.Update(msg)
-	newModel4Typed := newModel4.(Model)
-	if newModel4Typed.currentFilter != FilterExternal {
-		t.Errorf("expected External after fourth Shift+Tab, got %d", newModel4Typed.currentFilter)
+	if newModel3Typed.currentFilter != FilterExternal {
+		t.Errorf("expected External after third Shift+Tab, got %d", newModel3Typed.currentFilter)
 	}
 
 	// Shift+Tab: External -> All (循环回起点)
-	newModel5, _ := newModel4Typed.Update(msg)
-	newModel5Typed := newModel5.(Model)
-	if newModel5Typed.currentFilter != FilterAll {
-		t.Errorf("expected All after fifth Shift+Tab (cycle back), got %d", newModel5Typed.currentFilter)
+	newModel4, _ := newModel3Typed.Update(msg)
+	newModel4Typed := newModel4.(Model)
+	if newModel4Typed.currentFilter != FilterAll {
+		t.Errorf("expected All after fourth Shift+Tab (cycle back), got %d", newModel4Typed.currentFilter)
 	}
 }
 
@@ -1918,81 +1876,6 @@ func TestProgress_ThemeColor(t *testing.T) {
 	view2 := model2.scanProgress.View()
 	if len(view2) == 0 {
 		t.Error("expected progress view to have content in dark theme")
-	}
-}
-
-// ============ Table 组件 TDD 测试 ============
-
-// TestTableModel_HasTableField 测试 Model 有 table 字段
-func TestTableModel_HasTableField(t *testing.T) {
-	model := NewModel()
-	// Model 应该包含 detailTable 字段
-	_ = model.detailTable
-}
-
-// TestTable_SetColumns 测试设置表格列
-func TestTable_SetColumns(t *testing.T) {
-	styles.SetTheme("light")
-	model := NewModel()
-
-	cols := []table.Column{
-		{Title: "属性", Width: 15},
-		{Title: "值", Width: 50},
-	}
-	model.detailTable.SetColumns(cols)
-
-	if len(model.detailTable.Columns()) != 2 {
-		t.Errorf("expected 2 columns, got %d", len(model.detailTable.Columns()))
-	}
-}
-
-// TestTable_SetRows 测试设置表格行
-func TestTable_SetRows(t *testing.T) {
-	styles.SetTheme("light")
-	model := NewModel()
-
-	// 先设置列
-	cols := []table.Column{
-		{Title: "属性", Width: 15},
-		{Title: "值", Width: 50},
-	}
-	model.detailTable.SetColumns(cols)
-
-	// 再设置行
-	rows := []table.Row{
-		{"命令名", "git"},
-		{"路径", "/usr/bin/git"},
-	}
-	model.detailTable.SetRows(rows)
-
-	if len(model.detailTable.Rows()) != 2 {
-		t.Errorf("expected 2 rows, got %d", len(model.detailTable.Rows()))
-	}
-}
-
-// TestTable_TableView 测试表格视图渲染
-func TestTable_TableView(t *testing.T) {
-	styles.SetTheme("light")
-	model := NewModel()
-	model.width = 80
-	model.height = 24
-
-	// 设置表格内容
-	cols := []table.Column{
-		{Title: "属性", Width: 10},
-		{Title: "值", Width: 40},
-	}
-	model.detailTable.SetColumns(cols)
-
-	rows := []table.Row{
-		{"命令名", "git"},
-	}
-	model.detailTable.SetRows(rows)
-
-	// 表格应该能渲染
-	view := model.detailTable.View()
-	if view == "" {
-		t.Error("expected non-empty table view")
 	}
 }
 

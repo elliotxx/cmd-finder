@@ -462,3 +462,51 @@ func GetErrorStyle() lipgloss.Style {
 		Foreground(ErrorColor).
 		Bold(true)
 }
+
+// GetThemeColorCode 获取主题颜色的 ANSI 转义序列
+// 用于纯文本渲染（避免 LipGLoss 的渲染伪影）
+func GetThemeColorCode(color lipgloss.Color) string {
+	// 暗色主题颜色映射
+	darkThemeColors := map[string]string{
+		"#1E1E1E": "40", // Background
+		"#E0E0E0": "37", // Foreground
+		"#333333": "44", // SelectedBg
+		"#FFFFFF": "47", // SelectedFg
+		"#4DA6FF": "34", // Highlight
+		"#FF8A8A": "31", // Accent
+		"#444444": "90", // Border
+		"#777777": "90", // Muted
+		"#9370DB": "38;5;93", // Secondary (紫色)
+	}
+
+	// 亮色主题颜色映射
+	lightThemeColors := map[string]string{
+		"#FFFFFF": "47", // Background
+		"#1A1A1A": "30", // Foreground
+		"#E8E8E8": "44", // SelectedBg
+		"#000000": "47", // SelectedFg
+		"#0066CC": "34", // Highlight
+		"#FF6B6B": "31", // Accent
+		"#CCCCCC": "90", // Border
+		"#888888": "90", // Muted
+		"#7B68EE": "38;5;104", // Secondary (紫蓝色)
+	}
+
+	// 检测当前主题
+	currentTheme := GetCurrentTheme()
+	isDark := currentTheme.Background == DarkTheme.Background
+
+	colorStr := string(color)
+	if isDark {
+		if code, ok := darkThemeColors[colorStr]; ok {
+			return "\033[" + code + "m"
+		}
+	} else {
+		if code, ok := lightThemeColors[colorStr]; ok {
+			return "\033[" + code + "m"
+		}
+	}
+
+	// 默认返回灰色
+	return "\033[38;5;240m"
+}

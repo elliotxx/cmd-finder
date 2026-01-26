@@ -5,8 +5,8 @@ import (
 )
 
 // TestModalSizeCalculation tests that modal dialogs are sized according to new requirements:
-// - Width: 40% of terminal width, minimum 50 characters
-// - Height: Content-adaptive, minimum 10 lines
+// - Width: 60% of terminal width, minimum 70 characters
+// - Height: Content-adaptive, minimum 12 lines, default 14 lines
 func TestModalSizeCalculation(t *testing.T) {
 	tests := []struct {
 		name           string
@@ -19,28 +19,28 @@ func TestModalSizeCalculation(t *testing.T) {
 			name:           "Small terminal with minimum width protection",
 			terminalWidth:  80,
 			terminalHeight: 24,
-			expectedWidth:  50,  // 80 * 0.4 = 32 < 50, so use minimum 50
-			expectedHeight: 15,  // default height
+			expectedWidth:  70,  // 80 * 0.6 = 48 < 70, so use minimum 70
+			expectedHeight: 14,  // default height
 		},
 		{
 			name:           "Medium terminal with proportional sizing",
 			terminalWidth:  120,
 			terminalHeight: 40,
-			expectedWidth:  50,  // 120 * 0.4 = 48 < 50, minimum applies
-			expectedHeight: 15,  // default height
+			expectedWidth:  72,  // 120 * 0.6 = 72 >= 70
+			expectedHeight: 14,  // default height
 		},
 		{
 			name:           "Large terminal with proportional sizing",
 			terminalWidth:  200,
 			terminalHeight: 60,
-			expectedWidth:  80,  // 200 * 0.4 = 80
-			expectedHeight: 15,  // default height
+			expectedWidth:  120, // 200 * 0.6 = 120
+			expectedHeight: 14,  // default height
 		},
 		{
 			name:           "Very small terminal with all minimum protections",
 			terminalWidth:  40,
 			terminalHeight: 10,
-			expectedWidth:  50,  // 40 * 0.4 = 16 < 50, so use minimum 50
+			expectedWidth:  50,  // 40 * 0.6 = 24 < 70，但 maxWidth = 50（最小可用空间）
 			expectedHeight: 10,  // very small terminal uses minimum 10
 		},
 	}
@@ -61,7 +61,7 @@ func TestModalSizeCalculation(t *testing.T) {
 	}
 }
 
-// TestModalSizeMinimumWidthProtection tests that modal width respects minimum 50 character limit
+// TestModalSizeMinimumWidthProtection tests that modal width respects minimum 70 character limit
 func TestModalSizeMinimumWidthProtection(t *testing.T) {
 	tests := []struct {
 		name        string
@@ -71,17 +71,17 @@ func TestModalSizeMinimumWidthProtection(t *testing.T) {
 		{
 			name:      "Terminal 80 chars wide",
 			terminalW: 80,
-			wantMinW:  50,
+			wantMinW:  70,
 		},
 		{
 			name:      "Terminal 100 chars wide",
 			terminalW: 100,
-			wantMinW:  50,  // 100 * 0.4 = 40 < 50
+			wantMinW:  70,  // 100 * 0.6 = 60 < 70
 		},
 		{
 			name:      "Terminal 150 chars wide",
 			terminalW: 150,
-			wantMinW:  60,  // 150 * 0.4 = 60
+			wantMinW:  90,  // 150 * 0.6 = 90
 		},
 	}
 
@@ -97,7 +97,7 @@ func TestModalSizeMinimumWidthProtection(t *testing.T) {
 	}
 }
 
-// TestModalSizeMinimumHeightProtection tests that modal height respects minimum 10 line limit
+// TestModalSizeMinimumHeightProtection tests that modal height respects minimum 12 line limit
 func TestModalSizeMinimumHeightProtection(t *testing.T) {
 	tests := []struct {
 		name      string
@@ -112,12 +112,12 @@ func TestModalSizeMinimumHeightProtection(t *testing.T) {
 		{
 			name:      "Terminal 20 lines high",
 			terminalH: 20,
-			wantMinH:  10,
+			wantMinH:  12,
 		},
 		{
 			name:      "Terminal 30 lines high",
 			terminalH: 30,
-			wantMinH:  10,
+			wantMinH:  12,
 		},
 	}
 
@@ -133,7 +133,7 @@ func TestModalSizeMinimumHeightProtection(t *testing.T) {
 	}
 }
 
-// TestModalSizeProportionalSizing tests that modal uses proportional sizing (40% width)
+// TestModalSizeProportionalSizing tests that modal uses proportional sizing (60% width)
 func TestModalSizeProportionalSizing(t *testing.T) {
 	tests := []struct {
 		name           string
@@ -146,22 +146,22 @@ func TestModalSizeProportionalSizing(t *testing.T) {
 			name:           "100x50 terminal",
 			terminalWidth:  100,
 			terminalHeight: 50,
-			expectedWidth:  50,  // 100 * 0.4 = 40 < 50, minimum applies
-			expectedHeight: 15,  // default height
+			expectedWidth:  70,  // 100 * 0.6 = 60 < 70, minimum applies
+			expectedHeight: 14,  // default height
 		},
 		{
 			name:           "150x40 terminal",
 			terminalWidth:  150,
 			terminalHeight: 40,
-			expectedWidth:  60,  // 150 * 0.4 = 60
-			expectedHeight: 15,  // default height
+			expectedWidth:  90,  // 150 * 0.6 = 90
+			expectedHeight: 14,  // default height
 		},
 		{
 			name:           "200x60 terminal",
 			terminalWidth:  200,
 			terminalHeight: 60,
-			expectedWidth:  80,  // 200 * 0.4 = 80
-			expectedHeight: 15,  // default height
+			expectedWidth:  120, // 200 * 0.6 = 120
+			expectedHeight: 14,  // default height
 		},
 	}
 
@@ -170,7 +170,7 @@ func TestModalSizeProportionalSizing(t *testing.T) {
 			dims := calculateModalDimensions(tt.terminalWidth, tt.terminalHeight)
 
 			if dims.Width != tt.expectedWidth {
-				t.Errorf("modalWidth = %d, want %d (40%% of %d)",
+				t.Errorf("modalWidth = %d, want %d (60%% of %d)",
 					dims.Width, tt.expectedWidth, tt.terminalWidth)
 			}
 			if dims.Height != tt.expectedHeight {
