@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"slices"
 	"strings"
 
 	"github.com/charmbracelet/lipgloss"
@@ -131,7 +132,7 @@ func (m *ModalModel) ScrollToTop() {
 // ScrollToBottom 滚动到底部
 func (m *ModalModel) ScrollToBottom() {
 	lines := strings.Split(m.content, "\n")
-	m.scrollPos = max(len(lines)-m.height+4, 0)
+	m.scrollPos = slices.Max([]int{len(lines) - m.height + 4, 0})
 }
 
 // View 渲染模态对话框
@@ -144,7 +145,7 @@ func (m ModalModel) View() string {
 	borderColor := theme.Muted
 
 	// 计算内容区域宽度（减去边框和 padding）
-	contentWidth := max(m.width-4, 10)
+	contentWidth := slices.Max([]int{m.width - 4, 10})
 
 	// 渲染边框
 	borderStyle := lipgloss.NewStyle().
@@ -209,7 +210,7 @@ func (m ModalModel) ViewWithMargins(terminalW, terminalH int) string {
 	borderColor := theme.Muted
 
 	// 计算内容区域宽度
-	contentWidth := max(m.width-4, 10)
+	contentWidth := slices.Max([]int{m.width - 4, 10})
 
 	// 渲染边框（带居中边距）
 	// 使用 UnsetBackground 确保边距透明，让底层列表可见

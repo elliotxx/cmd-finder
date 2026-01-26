@@ -995,12 +995,32 @@ func (m Model) renderListView() string {
 		}
 	}
 
+	// 更新滚动条
+	totalItems := len(m.filtered)
+	if totalItems > 0 && visibleHeight > 0 {
+		m.listScrollbar.SetContentHeight(totalItems)
+		m.listScrollbar.SetVisibleHeight(visibleHeight)
+		// 计算滚动位置 (0.0 - 1.0)
+		if totalItems > visibleHeight {
+			scrollPos := float64(m.scroll) / float64(totalItems - visibleHeight)
+			m.listScrollbar.SetPosition(scrollPos)
+		} else {
+			m.listScrollbar.SetPosition(0)
+		}
+	}
+
 	b.WriteString("\n")
 
 	// 底部状态栏
 	b.WriteString(m.renderStatusBar())
 
-	return b.String()
+	// 渲染滚动条（如果有需要）
+	listView := b.String()
+	if m.listScrollbar.View() != "" {
+		listView += m.listScrollbar.View()
+	}
+
+	return listView
 }
 
 // renderCategoryBar 渲染分类栏
