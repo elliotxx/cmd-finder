@@ -18,10 +18,10 @@ func NewTextInput(placeholder string) textinput.Model {
 	ti.Prompt = styles.Icons.Search + " "
 	ti.CharLimit = 256
 
-	// 应用主题样式到光标
+	// 应用主题样式到光标 - 使用更柔和的强调色
 	theme := styles.GetCurrentTheme()
 	ti.Cursor.Style = lipgloss.NewStyle().
-		Foreground(theme.Accent).
+		Foreground(theme.Highlight).
 		Bold(true)
 
 	return ti

@@ -412,8 +412,9 @@ func GetCategoryActiveStyle() lipgloss.Style {
 // GetHelpTextStyle 获取帮助文本样式
 func GetHelpTextStyle() lipgloss.Style {
 	theme := GetCurrentTheme()
+	// 使用次要颜色以提高对比度，而不是暗淡颜色
 	return lipgloss.NewStyle().
-		Foreground(theme.Muted).
+		Foreground(theme.Secondary).
 		Padding(0, 1)
 }
 

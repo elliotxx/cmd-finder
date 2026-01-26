@@ -680,6 +680,11 @@ func (m *Model) applyFilter() {
 	for _, cmd := range m.commands {
 		// 应用类型过滤
 		switch m.currentFilter {
+		case FilterAll:
+			// 全部视图只显示外部命令，不显示内置命令
+			if cmd.Type == "builtin" {
+				continue
+			}
 		case FilterExternal:
 			if cmd.Type == "builtin" {
 				continue
@@ -1004,32 +1009,12 @@ func (m Model) renderListView() string {
 		}
 	}
 
-	// 更新滚动条
-	totalItems := len(m.filtered)
-	if totalItems > 0 && visibleHeight > 0 {
-		m.listScrollbar.SetContentHeight(totalItems)
-		m.listScrollbar.SetVisibleHeight(visibleHeight)
-		// 计算滚动位置 (0.0 - 1.0)
-		if totalItems > visibleHeight {
-			scrollPos := float64(m.scroll) / float64(totalItems - visibleHeight)
-			m.listScrollbar.SetPosition(scrollPos)
-		} else {
-			m.listScrollbar.SetPosition(0)
-		}
-	}
-
 	b.WriteString("\n")
 
 	// 底部状态栏
 	b.WriteString(m.renderStatusBar())
 
-	// 渲染滚动条（如果有需要）
-	listView := b.String()
-	if m.listScrollbar.View() != "" {
-		listView += m.listScrollbar.View()
-	}
-
-	return listView
+	return b.String()
 }
 
 // renderCategoryBar 渲染分类栏
@@ -1080,10 +1065,13 @@ func (m Model) renderCategoryBar() string {
 		fav = filterStyle.Render("★ 收藏 " + fmt.Sprint(favCount))
 	}
 
-	// 最近使用
-	recentCount := 0
-	if m.recent != nil {
-		recentCount = recent.Len(m.recent)
+	// 最近使用 - 显示实际匹配数量（可能因过滤而减少）
+	recentCount := len(m.filtered)
+	if m.currentFilter != FilterRecent {
+		// 非当前视图时，显示存储的总数
+		if m.recent != nil {
+			recentCount = recent.Len(m.recent)
+		}
 	}
 	rec := "最近"
 	if m.currentFilter == FilterRecent {
@@ -1281,17 +1269,16 @@ func (m Model) renderDimmedCategoryBar() string {
 	return dimmedStyle.Render(lipgloss.JoinHorizontal(lipgloss.Top, all, "  ", ext, "  ", bln, "  ", fav, "  ", rec))
 }
 
-// renderListWithModal 渲染列表，模态框通过 ANSI 转义序列定位
+// renderListWithModal 渲染列表视图，模态框浮在暗淡列表上方
+//
+// 使用 ANSI 转义序列将光标移动到模态框位置，
+// 然后输出模态框内容，实现模态框浮在列表上方的效果。
 func (m Model) renderListWithModal(modalView string, modalDims ui.ModalDimensions, modalTop, modalLeft int) string {
 	var b strings.Builder
 	theme := styles.GetCurrentTheme()
 	dimmedStyle := styles.GetDimmedItemStyle()
 
-	// 1. 渲染列表的前半部分（直到模态框位置）
-	// 模态框从 modalTop 行开始
-	// 列表头部占用的行数：标题(1) + 空(1) + 搜索(1) + 空(1) + 分类(1) + 空(1) = 6 行
-	headerLines := 6
-
+	// 1. 渲染完整的暗淡列表视图
 	// 标题栏
 	title := styles.GetTitleStyle().Render("🔍 Binary Command Finder")
 	if m.width > len(title)+20 {
@@ -1315,21 +1302,19 @@ func (m Model) renderListWithModal(modalView string, modalDims ui.ModalDimension
 	b.WriteString(m.renderDimmedCategoryBar())
 	b.WriteString("\n\n")
 
-	// 渲染模态框上方的命令列表
-	linesAboveModal := 0
+	// 命令列表（暗淡效果）
+	visibleHeight := m.height - 12 // 预留空间给头部、模态框和底部状态栏
+	if visibleHeight < 5 {
+		visibleHeight = 5
+	}
+
 	if m.scanning {
 		b.WriteString(dimmedStyle.Render(m.loadingSpinner.View() + " 正在扫描系统命令..."))
 	} else if len(m.filtered) == 0 {
 		b.WriteString(dimmedStyle.Render("没有找到命令"))
 	} else {
-		// 计算模态框上方可以显示几行
-		linesAboveModal = modalTop - headerLines
-		if linesAboveModal < 0 {
-			linesAboveModal = 0
-		}
-
 		start := m.scroll
-		end := start + linesAboveModal
+		end := start + visibleHeight
 		if end > len(m.filtered) {
 			end = len(m.filtered)
 		}
@@ -1363,83 +1348,19 @@ func (m Model) renderListWithModal(modalView string, modalDims ui.ModalDimension
 	}
 
 	// 2. 使用 ANSI 转义序列移动光标到模态框位置
-	currentLine := headerLines + linesAboveModal
-	linesToMoveUp := currentLine - modalTop
-	if linesToMoveUp > 0 {
-		b.WriteString(cursorMoveUp(linesToMoveUp))
-	}
+	// 先移到行首，然后上移到模态框顶部
+	b.WriteString(cursorMoveToBeginning())
+	b.WriteString(cursorMoveUp(visibleHeight + 3)) // +3 是搜索框和分类栏之间的空行
 
-	// 3. 移动到模态框起始列
+	// 3. 移动到模态框水平位置
 	if modalLeft > 0 {
-		b.WriteString(cursorMoveToBeginning())
 		b.WriteString(strings.Repeat(" ", modalLeft))
 	}
 
 	// 4. 输出模态框
 	b.WriteString(modalView)
 
-	// 5. 移动光标到模态框下方继续渲染
-	b.WriteString(cursorMoveToBeginning())
-	linesBelowModal := modalDims.Height
-	if linesBelowModal > 0 {
-		b.WriteString(cursorMoveDown(linesBelowModal))
-	}
-
-	// 6. 渲染模态框下方的命令列表
-	if m.scanning {
-		b.WriteString(dimmedStyle.Render(m.loadingSpinner.View() + " 正在扫描系统命令..."))
-	} else if len(m.filtered) == 0 {
-		b.WriteString(dimmedStyle.Render("没有找到命令"))
-	} else {
-		availableLines := m.height - modalTop - modalDims.Height - 2
-		if availableLines < 2 {
-			availableLines = 2
-		}
-
-		start := m.scroll + linesAboveModal
-		if start >= len(m.filtered) {
-			start = len(m.filtered) - 1
-			if start < 0 {
-				start = 0
-			}
-		}
-
-		end := start + availableLines
-		if end > len(m.filtered) {
-			end = len(m.filtered)
-		}
-
-		for i := start; i < end; i++ {
-			cmd := m.filtered[i]
-			itemStyle := dimmedStyle
-
-			icon := styles.Icons.External
-			if cmd.Type == "builtin" {
-				icon = styles.Icons.Builtin
-			} else if cmd.Type == "symlink" {
-				icon = styles.Icons.Symlink
-			}
-
-			favIcon := ""
-			if m.favorites != nil && favorites.Contains(m.favorites, cmd.Path) {
-				favIcon = "★ "
-			}
-
-			path := cmd.Path
-			maxPathLen := m.width - 35
-			if len(path) > maxPathLen {
-				path = "..." + path[len(path)-maxPathLen+3:]
-			}
-
-			item := fmt.Sprintf("%s%s %-20s %s", favIcon, icon, cmd.Name, path)
-			b.WriteString(itemStyle.Width(m.width - 4).Render(item))
-			b.WriteString("\n")
-		}
-	}
-
-	b.WriteString("\n")
-
-	// 底部状态栏
+	// 5. 底部状态栏
 	searchModeStr := m.searchMode.String()
 	left := fmt.Sprintf("↓↑:导航  Tab:切换标签  Enter:详情  /:搜索  r:刷新  ?:帮助  Ctrl+T:主题  Ctrl+F:%s模式", searchModeStr)
 	right := ""
@@ -1458,9 +1379,20 @@ func (m Model) renderListWithModal(modalView string, modalDims ui.ModalDimension
 	if right != "" {
 		statusBar += lipgloss.NewStyle().Foreground(theme.Muted).Render("  " + right)
 	}
+	b.WriteString("\n")
 	b.WriteString(dimmedStyle.Render(statusBar))
 
 	return b.String()
+}
+
+// cursorMoveUp moves cursor up by n lines using ANSI escape sequence
+func cursorMoveUp(n int) string {
+	return fmt.Sprintf("\x1b[%dF", n)
+}
+
+// cursorMoveToBeginning moves cursor to beginning of line
+func cursorMoveToBeginning() string {
+	return "\x1b[G"
 }
 
 // renderStatusBar 渲染状态栏
@@ -1489,21 +1421,6 @@ func (m Model) renderStatusBar() string {
 	return statusBar
 }
 
-// cursorMoveUp moves cursor up by n lines using ANSI escape sequence
-func cursorMoveUp(n int) string {
-	return fmt.Sprintf("\x1b[%dF", n)
-}
-
-// cursorMoveDown moves cursor down by n lines using ANSI escape sequence
-func cursorMoveDown(n int) string {
-	return fmt.Sprintf("\x1b[%dE", n)
-}
-
-// cursorMoveToBeginning moves cursor to beginning of line
-func cursorMoveToBeginning() string {
-	return "\x1b[G"
-}
-
 // renderDetailView 渲染详情视图（模态框浮在暗淡列表上方）
 func (m Model) renderDetailView() string {
 	if m.selectedCmd == nil {
@@ -1524,8 +1441,16 @@ func (m Model) renderDetailView() string {
 	// 构建模态内容
 	cmd := *m.selectedCmd
 	var modalContent strings.Builder
+
+	// 截断长路径
+	maxPathLen := dims.Width - 15
+	path := cmd.Path
+	if len(path) > maxPathLen {
+		path = "..." + path[len(path)-maxPathLen+3:]
+	}
+
 	modalContent.WriteString(fmt.Sprintf("%s 命令名: %s\n\n", styles.Icons.Command, cmd.Name))
-	modalContent.WriteString(fmt.Sprintf("%s 路径: %s\n\n", styles.Icons.Path, cmd.Path))
+	modalContent.WriteString(fmt.Sprintf("%s 路径: %s\n\n", styles.Icons.Path, path))
 
 	// 文件大小
 	size := fmt.Sprintf("%d bytes", cmd.Size)
@@ -1546,7 +1471,13 @@ func (m Model) renderDetailView() string {
 		typeLabel = "符号链接"
 	}
 	modalContent.WriteString(fmt.Sprintf("%s 类型: %s\n\n", styles.Icons.Type, typeLabel))
-	modalContent.WriteString(fmt.Sprintf("%s 来源: %s\n\n", styles.Icons.Directory, cmd.SourceDir))
+
+	// 截断来源目录
+	sourceDir := cmd.SourceDir
+	if len(sourceDir) > maxPathLen {
+		sourceDir = "..." + sourceDir[len(sourceDir)-maxPathLen+3:]
+	}
+	modalContent.WriteString(fmt.Sprintf("%s 来源: %s\n\n", styles.Icons.Directory, sourceDir))
 	modalContent.WriteString(fmt.Sprintf("%s 扫描时间: %s\n\n", styles.Icons.Clock, cmd.ScannedAt.Format("2006-01-02 15:04:05")))
 	modalContent.WriteString("提示: 按 Enter 执行命令，Esc 返回")
 
