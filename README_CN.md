@@ -24,16 +24,16 @@
   </div>
 
   <p>
-    <a href="#why-cmdfinder">Why cmdfinder?</a>
-    ◆ <a href="#quick-start">Quick Start</a>
-    ◆ <a href="#features">Features</a>
-    ◆ <a href="#keyboard-shortcuts">Shortcuts</a>
-    ◆ <a href="#installation">Installation</a>
-    ◆ <a href="#architecture">Architecture</a>
+    <a href="#为什么选择-cmdfinder">为什么选择?</a>
+    ◆ <a href="#快速开始">快速开始</a>
+    ◆ <a href="#功能特性">功能特性</a>
+    ◆ <a href="#快捷键">快捷键</a>
+    ◆ <a href="#安装">安装</a>
+    ◆ <a href="#架构">架构</a>
   </p>
 
   <p>
-    <strong>English</strong> | <a href="README.md"><strong>中文</strong></a>
+    <a href="README.md"><strong>English</strong></a> | <strong>中文</strong>
   </p>
 </div>
 
@@ -48,7 +48,7 @@
 
 ---
 
-## Why cmdfinder?
+## 为什么选择 cmdfinder？
 
 在终端工作时，经常需要查找某个命令的位置或查看其详细信息。cmdfinder 提供了一个直观的 TUI 界面来完成这些任务。
 
@@ -60,7 +60,7 @@
 
 ---
 
-## Quick Start
+## 快速开始
 
 ```bash
 # 克隆并构建
@@ -81,7 +81,7 @@ go build -o bin/cmdfinder
 
 ---
 
-## Features
+## 功能特性
 
 ### 搜索与过滤
 
@@ -110,7 +110,7 @@ go build -o bin/cmdfinder
 
 ---
 
-## Keyboard Shortcuts
+## 快捷键
 
 ### 导航
 
@@ -153,7 +153,7 @@ go build -o bin/cmdfinder
 
 ---
 
-## Installation
+## 安装
 
 ### 方式一：从源码构建
 
@@ -181,7 +181,7 @@ mv bin/cmdfinder /usr/local/bin/
 
 ---
 
-## Testing
+## 测试
 
 ```bash
 # 运行所有测试
@@ -194,7 +194,7 @@ go tool cover -func=coverage.out
 
 ---
 
-## Architecture
+## 架构
 
 ```
 ┌─────────────────────────────────────────────────────────┐
@@ -235,7 +235,7 @@ go tool cover -func=coverage.out
 
 ---
 
-## Data Storage
+## 数据存储
 
 | 数据 | 路径 | 说明 |
 |------|------|------|
@@ -245,7 +245,7 @@ go tool cover -func=coverage.out
 
 ---
 
-## Tech Stack
+## 技术栈
 
 - **Bubble Tea** - TUI 框架
 - **Lip Gloss** - 样式引擎
@@ -253,11 +253,11 @@ go tool cover -func=coverage.out
 
 ---
 
-## Contributing
+## 贡献
 
-We welcome contributions! See [CONTRIBUTING.md](CONTRIBUTING.md) for details.
+欢迎贡献代码、报告问题或提出建议。
 
-### Quick Start for Contributors
+### 贡献方式
 
 ```bash
 # Fork 后克隆
@@ -273,26 +273,25 @@ git commit -m "Add feature: description"
 git push origin feature/your-feature
 ```
 
-### Contribution Areas
+### 贡献范围
 
-- **Feature Development**: Add new features and capabilities
-- **Bug Fixes**: Fix issues and improve stability
-- **Documentation**: Improve guides, examples, and tutorials
-- **Testing**: Add tests and improve test coverage
-- **Performance**: Optimize code and improve efficiency
-- **Design**: Improve UI/UX and visual elements
+- 新功能开发
+- Bug 修复
+- 文档改进
+- 测试补充
+- 性能优化
 
 ---
 
 ## License
 
-This project is licensed under the **MIT License** - see the [LICENSE](LICENSE) file for details.
+MIT License - 详见 [LICENSE](LICENSE) 文件。
 
 ---
 
 <div align="center">
   <p>
     <strong>Built with ❤️ using Bubble Tea</strong><br>
-    <sub>macOS Terminal Command Search Tool</sub>
+    <sub>macOS 终端命令搜索工具</sub>
   </p>
 </div>
