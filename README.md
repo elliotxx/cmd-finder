@@ -7,9 +7,9 @@
 
   <h1 style="margin-top: 10px;">cmdfinder</h1>
 
-  <h3>macOS 终端命令搜索工具</h3>
+  <h3>macOS Terminal Command Search Tool</h3>
 
-  <h4>在系统 PATH 中快速搜索和定位已安装的二进制命令</h4>
+  <h4>Quickly search and locate installed binary commands in system PATH</h4>
 
   <div align="center">
     <a href="https://github.com/elliotxx/cmd-finder/blob/main/LICENSE">
@@ -39,42 +39,42 @@
 
 ---
 
-## ✨ 最新动态
+## ✨ What's New
 
-- **[2026/01]** 移除了内置命令过滤器，简化分类体验
-- **[2026/01]** 改进详情视图模态框居中显示
-- **[2025/12]** 新增模糊搜索模式（Ctrl+F 切换）
-- **[2025/11]** 添加暗色/亮色主题切换功能
+- **[2026/01]** Removed built-in command filters for a simpler categorization experience
+- **[2026/01]** Improved modal dialog centering for detail view
+- **[2025/12]** Added fuzzy search mode (toggle with Ctrl+F)
+- **[2025/11]** Added dark/light theme toggle
 
 ---
 
 ## Why cmdfinder?
 
-在终端工作时，经常需要查找某个命令的位置或查看其详细信息。cmdfinder 提供了一个直观的 TUI 界面来完成这些任务。
+When working in the terminal, you often need to find a command's location or view its details. cmdfinder provides an intuitive TUI interface for these tasks.
 
-- **🚀 快速搜索** - 实时过滤命令列表，支持精确和模糊两种模式
-- **📁 智能分类** - 按类型筛选：全部/外部/收藏/最近
-- **⭐ 收藏管理** - 收藏常用命令，快速访问
-- **🎨 主题切换** - 暗色和亮色主题，适应不同环境
-- **⌨️ 键盘优先** - 全程支持键盘操作，保持终端工作流
+- **🚀 Fast Search** - Real-time command list filtering with exact and fuzzy modes
+- **📁 Smart Filtering** - Filter by type: All/External/Favorites/Recent
+- **⭐ Favorites Management** - Star frequently used commands for quick access
+- **🎨 Theme Toggle** - Dark and light themes for different environments
+- **⌨️ Keyboard-First** - Full keyboard support, maintaining terminal workflow
 
 ---
 
 ## Quick Start
 
 ```bash
-# 克隆并构建
+# Clone and build
 git clone https://github.com/elliotxx/cmd-finder.git
 cd cmd-finder
 go build -o bin/cmdfinder
 
-# 运行
+# Run
 ./bin/cmdfinder
 ```
 
-> **依赖**：Go 1.24+，macOS 操作系统
+> **Requirements**: Go 1.24+, macOS
 >
-> **提示**：将二进制文件移动到 PATH 中的目录即可全局使用：
+> **Tip**: Move the binary to a PATH directory for global access:
 > ```bash
 > mv bin/cmdfinder /usr/local/bin/
 > ```
@@ -83,79 +83,79 @@ go build -o bin/cmdfinder
 
 ## Features
 
-### 搜索与过滤
+### Search & Filtering
 
-| 功能 | 说明 |
-|------|------|
-| 实时搜索 | 输入关键词即时过滤命令列表 |
-| 模糊搜索 | 支持 fzf 风格的部分匹配（`Ctrl+F` 切换） |
-| 命令分类 | 按类型筛选：全部/外部/收藏/最近 |
+| Feature | Description |
+|---------|-------------|
+| Real-time Search | Filter command list instantly by typing keywords |
+| Fuzzy Search | Support fzf-style partial matching (Ctrl+F toggle) |
+| Command Categories | Filter by type: All/External/Favorites/Recent |
 
-### 命令管理
+### Command Management
 
-| 功能 | 说明 |
-|------|------|
-| 查看详情 | 显示命令路径、大小、权限、类型 |
-| 收藏命令 | 按 `m` 键收藏或取消 |
-| 最近使用 | 自动记录查看历史（`4` 键查看） |
-| 执行命令 | 在详情页按 `Enter` 执行 |
+| Feature | Description |
+|---------|-------------|
+| View Details | Show command path, size, permissions, type |
+| Favorite Commands | Press `m` to favorite or unfavorite |
+| Recent Usage | Automatically record viewing history (press `4` to view) |
+| Execute Command | Press `Enter` in detail view to execute |
 
-### 界面与主题
+### UI & Themes
 
-| 功能 | 说明 |
-|------|------|
-| 主题切换 | 暗色/亮色主题切换（`Ctrl+T`） |
-| 状态提示 | 底部状态栏显示搜索模式和匹配数量 |
-| 缓存加速 | 首次扫描后缓存，启动时直接加载 |
+| Feature | Description |
+|---------|-------------|
+| Theme Toggle | Dark/Light theme switch (Ctrl+T) |
+| Status Bar | Bottom status bar shows search mode and match count |
+| Cache Acceleration | Cache after first scan, load directly on startup |
 
 ---
 
 ## Keyboard Shortcuts
 
-### 导航
+### Navigation
 
-| 按键 | 动作 |
-|------|------|
-| `j` / `↓` | 向下移动 |
-| `k` / `↑` | 向上移动 |
-| `h` | 返回列表（vim 模式） |
-| `l` / `Enter` | 查看详情（vim 模式） |
+| Key | Action |
+|-----|--------|
+| `j` / `↓` | Move down |
+| `k` / `↑` | Move up |
+| `h` | Return to list (vim mode) |
+| `l` / `Enter` | View details (vim mode) |
 
-### 搜索
+### Search
 
-| 按键 | 动作 |
-|------|------|
-| `/` | 聚焦搜索框 |
-| `i` | vim 模式下聚焦搜索框 |
-| `Esc` / `q` | 返回或退出搜索 |
-| `Ctrl+U` | 清除搜索 |
+| Key | Action |
+|-----|--------|
+| `/` | Focus search box |
+| `i` | Focus search box in vim mode |
+| `Esc` / `q` | Return or exit search |
+| `Ctrl+U` | Clear search |
 
-### 过滤
+### Filtering
 
-| 按键 | 动作 |
-|------|------|
-| `Tab` | 正向切换过滤标签 |
-| `Shift+Tab` | 反向切换过滤标签 |
-| `1` | 全部命令 |
-| `2` | 仅外部命令 |
-| `4` | 收藏的命令 |
-| `5` | 最近使用 |
+| Key | Action |
+|-----|--------|
+| `Tab` | Cycle filter tags forward |
+| `Shift+Tab` | Cycle filter tags backward |
+| `1` | All commands |
+| `2` | External commands only |
+| `4` | Favorites |
+| `5` | Recent |
 
-### 操作
+### Actions
 
-| 按键 | 动作 |
-|------|------|
-| `m` | 收藏或取消收藏 |
-| `r` | 重新扫描 PATH |
-| `?` | 显示帮助 |
-| `Ctrl+T` | 切换主题 |
-| `Ctrl+F` | 切换搜索模式（精确/模糊） |
+| Key | Action |
+|-----|--------|
+| `m` | Toggle favorite |
+| `r` | Rescan PATH |
+| `?` | Show help |
+| `Ctrl+T` | Toggle theme |
+| `Ctrl+F` | Toggle search mode (exact/fuzzy) |
 
 ---
 
 ## Installation
 
-### 方式一：从源码构建
+### Option 1: Build from Source
 
 ```bash
 git clone https://github.com/elliotxx/cmd-finder.git
@@ -163,19 +163,19 @@ cd cmd-finder
 go build -o bin/cmdfinder
 ```
 
-### 方式二：直接运行
+### Option 2: Run Directly
 
 ```bash
 go run .
 ```
 
-### 方式三：全局安装
+### Option 3: Install Globally
 
 ```bash
-# 安装到 GOPATH
+# Install to GOPATH
 go install github.com/elliotxx/cmd-finder@latest
 
-# 或将构建好的二进制移动到 PATH
+# Or move built binary to PATH
 mv bin/cmdfinder /usr/local/bin/
 ```
 
@@ -184,10 +184,10 @@ mv bin/cmdfinder /usr/local/bin/
 ## Testing
 
 ```bash
-# 运行所有测试
+# Run all tests
 go test ./...
 
-# 查看测试覆盖率
+# View test coverage
 go test ./... -coverprofile=coverage.out
 go tool cover -func=coverage.out
 ```
@@ -199,16 +199,16 @@ go tool cover -func=coverage.out
 ```
 ┌─────────────────────────────────────────────────────────┐
 │                      main.go                            │
-│                    (程序入口)                           │
+│                    (Entry Point)                        │
 └──────────────────────┬──────────────────────────────────┘
                        │
                        ▼
 ┌─────────────────────────────────────────────────────────┐
 │                   cmdfinder/app.go                      │
 │                   (Model, View, Update)                 │
-│  • 处理用户输入                                          │
-│  • 协调各模块                                           │
-│  • 渲染界面                                             │
+│  • Handle user input                                    │
+│  • Coordinate modules                                   │
+│  • Render UI                                            │
 └──────────┬──────────┬──────────┬──────────┬─────────────┘
            │          │          │          │
      ┌─────┘    ┌─────┘    ┌─────┘    ┌─────┘
@@ -216,40 +216,40 @@ go tool cover -func=coverage.out
 ┌─────────┐ ┌─────────┐ ┌─────────┐ ┌─────────┐
 │ scanner │ │  cache  │ │favorites│ │  recent │
 │         │ │         │ │         │ │         │
-│ PATH    │ │ 命令    │ │ 收藏    │ │ 最近    │
-│ 扫描    │ │ 缓存    │ │ 管理    │ │ 记录    │
+│ PATH    │ │ Command │ │ Favorites│ │ Recent │
+│ Scan    │ │ Cache   │ │ Manager │ │ Records│
 └─────────┘ └─────────┘ └─────────┘ └─────────┘
 ```
 
-### 核心模块
+### Core Modules
 
-| 模块 | 职责 |
-|------|------|
-| `scanner` | 遍历系统 PATH，检测可执行文件 |
-| `cache` | 扫描结果本地缓存（24h TTL） |
-| `favorites` | 用户收藏的命令列表 |
-| `recent` | 最近使用记录 |
-| `fuzzy` | 模糊搜索算法 |
-| `styles` | Lip Gloss 样式与主题 |
-| `ui` | UI 组件适配器 |
+| Module | Responsibility |
+|--------|----------------|
+| `scanner` | Traverse system PATH, detect executables |
+| `cache` | Local scan result cache (24h TTL) |
+| `favorites` | User's favorite commands |
+| `recent` | Recently used commands |
+| `fuzzy` | Fuzzy search algorithm |
+| `styles` | Lip Gloss styles and themes |
+| `ui` | UI component adapters |
 
 ---
 
 ## Data Storage
 
-| 数据 | 路径 | 说明 |
-|------|------|------|
-| 缓存 | `~/.cmdfinder/cache.json` | 扫描结果，24小时有效 |
-| 收藏 | `~/.cmdfinder/favorites.json` | 用户收藏的命令 |
-| 最近 | `~/.cmdfinder/recent.json` | 最近使用的命令 |
+| Data | Path | Description |
+|------|------|-------------|
+| Cache | `~/.cmdfinder/cache.json` | Scan results, 24h TTL |
+| Favorites | `~/.cmdfinder/favorites.json` | User's favorite commands |
+| Recent | `~/.cmdfinder/recent.json` | Recently used commands |
 
 ---
 
 ## Tech Stack
 
-- **Bubble Tea** - TUI 框架
-- **Lip Gloss** - 样式引擎
-- **Go 1.24+** - 开发语言
+- **Bubble Tea** - TUI framework
+- **Lip Gloss** - Style engine
+- **Go 1.24+** - Development language
 
 ---
 
@@ -260,16 +260,16 @@ We welcome contributions! See [CONTRIBUTING.md](CONTRIBUTING.md) for details.
 ### Quick Start for Contributors
 
 ```bash
-# Fork 后克隆
+# Fork and clone
 git clone https://github.com/YOUR_USERNAME/cmd-finder.git
 
-# 创建特性分支
+# Create feature branch
 git checkout -b feature/your-feature
 
-# 提交更改
+# Commit changes
 git commit -m "Add feature: description"
 
-# 推送到远程
+# Push to remote
 git push origin feature/your-feature
 ```
 
