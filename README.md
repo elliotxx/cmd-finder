@@ -1,31 +1,46 @@
 # cmdfinder
 
 <div align="center">
+  <div>
+    <img src="./assets/logo.svg" alt="cmdfinder" width="80" height="80">
+  </div>
 
-### macOS 终端命令搜索工具
+  <h1 style="margin-top: 10px;">cmdfinder</h1>
 
-在系统 PATH 中快速搜索和定位已安装的二进制命令。
+  <h3>macOS 终端命令搜索工具</h3>
 
-<div align="center">
-  <a href="https://github.com/elliotxx/cmd-finder/blob/main/LICENSE">
-    <img alt="License" src="https://img.shields.io/badge/License-MIT-green"/>
-  </a>
-  <a href="https://go.dev/">
-    <img alt="Go" src="https://img.shields.io/badge/Go-1.24+-blue.svg"/>
-  </a>
-  <a href="https://github.com/elliotxx/cmd-finder">
-    <img alt="Platform" src="https://img.shields.io/badge/Platform-macOS-lightgrey"/>
-  </a>
+  <h4>在系统 PATH 中快速搜索和定位已安装的二进制命令</h4>
+
+  <div align="center">
+    <a href="https://github.com/elliotxx/cmd-finder/blob/main/LICENSE">
+      <img alt="License" src="https://img.shields.io/badge/License-MIT-green"/>
+    </a>
+    <a href="https://go.dev/">
+      <img alt="Go" src="https://img.shields.io/badge/Go-1.24+-blue.svg"/>
+    </a>
+    <a href="https://github.com/elliotxx/cmd-finder">
+      <img alt="Platform" src="https://img.shields.io/badge/Platform-macOS-lightgrey"/>
+    </a>
+  </div>
+
+  <p>
+    <a href="#为什么选择-cmdfinder">为什么选择?</a>
+    ◆ <a href="#快速开始">快速开始</a>
+    ◆ <a href="#功能特性">功能特性</a>
+    ◆ <a href="#快捷键">快捷键</a>
+    ◆ <a href="#安装">安装</a>
+    ◆ <a href="#架构">架构</a>
+  </p>
 </div>
 
-<p>
-  <a href="#功能">功能</a>
-  ◆ <a href="#快捷键">快捷键</a>
-  ◆ <a href="#安装">安装</a>
-  ◆ <a href="#架构">架构</a>
-</p>
+---
 
-</div>
+## ✨ 最新动态
+
+- **[2026/01]** 移除了内置命令过滤器，简化分类体验
+- **[2026/01]** 改进详情视图模态框居中显示
+- **[2025/12]** 新增模糊搜索模式（Ctrl+F 切换）
+- **[2025/11]** 添加暗色/亮色主题切换功能
 
 ---
 
@@ -33,11 +48,11 @@
 
 在终端工作时，经常需要查找某个命令的位置或查看其详细信息。cmdfinder 提供了一个直观的 TUI 界面来完成这些任务。
 
-- **快速搜索**：实时过滤命令列表，支持精确和模糊两种模式
-- **智能分类**：按类型筛选（外部命令/内置命令/收藏/最近使用）
-- **常用命令管理**：收藏常用命令，快速访问
-- **主题切换**：暗色和亮色主题，适应不同环境
-- **键盘优先**：全程支持键盘操作，保持终端工作流
+- **🚀 快速搜索** - 实时过滤命令列表，支持精确和模糊两种模式
+- **📁 智能分类** - 按类型筛选：全部/外部/收藏/最近
+- **⭐ 收藏管理** - 收藏常用命令，快速访问
+- **🎨 主题切换** - 暗色和亮色主题，适应不同环境
+- **⌨️ 键盘优先** - 全程支持键盘操作，保持终端工作流
 
 ---
 
@@ -54,6 +69,11 @@ go build -o bin/cmdfinder
 ```
 
 > **依赖**：Go 1.24+，macOS 操作系统
+>
+> **提示**：将二进制文件移动到 PATH 中的目录即可全局使用：
+> ```bash
+> mv bin/cmdfinder /usr/local/bin/
+> ```
 
 ---
 
@@ -65,7 +85,7 @@ go build -o bin/cmdfinder
 |------|------|
 | 实时搜索 | 输入关键词即时过滤命令列表 |
 | 模糊搜索 | 支持 fzf 风格的部分匹配（`Ctrl+F` 切换） |
-| 命令分类 | 按类型筛选：全部/外部/内置/收藏/最近 |
+| 命令分类 | 按类型筛选：全部/外部/收藏/最近 |
 
 ### 命令管理
 
@@ -73,7 +93,7 @@ go build -o bin/cmdfinder
 |------|------|
 | 查看详情 | 显示命令路径、大小、权限、类型 |
 | 收藏命令 | 按 `m` 键收藏或取消 |
-| 最近使用 | 自动记录查看历史（`5` 键查看） |
+| 最近使用 | 自动记录查看历史（`4` 键查看） |
 | 执行命令 | 在详情页按 `Enter` 执行 |
 
 ### 界面与主题
@@ -88,25 +108,44 @@ go build -o bin/cmdfinder
 
 ## 快捷键
 
+### 导航
+
 | 按键 | 动作 |
 |------|------|
 | `j` / `↓` | 向下移动 |
 | `k` / `↑` | 向上移动 |
+| `h` | 返回列表（vim 模式） |
+| `l` / `Enter` | 查看详情（vim 模式） |
+
+### 搜索
+
+| 按键 | 动作 |
+|------|------|
 | `/` | 聚焦搜索框 |
 | `i` | vim 模式下聚焦搜索框 |
-| `Enter` | 查看详情 |
-| `l` | 查看详情（vim 模式） |
-| `h` | 返回列表（vim 模式） |
-| `Esc` / `q` | 返回或退出 |
+| `Esc` / `q` | 返回或退出搜索 |
+| `Ctrl+U` | 清除搜索 |
+
+### 过滤
+
+| 按键 | 动作 |
+|------|------|
 | `Tab` | 正向切换过滤标签 |
 | `Shift+Tab` | 反向切换过滤标签 |
-| `1` - `5` | 筛选命令类型 |
+| `1` | 全部命令 |
+| `2` | 仅外部命令 |
+| `4` | 收藏的命令 |
+| `5` | 最近使用 |
+
+### 操作
+
+| 按键 | 动作 |
+|------|------|
 | `m` | 收藏或取消收藏 |
-| `Ctrl+U` | 清除搜索 |
 | `r` | 重新扫描 PATH |
 | `?` | 显示帮助 |
 | `Ctrl+T` | 切换主题 |
-| `Ctrl+F` | 切换搜索模式 |
+| `Ctrl+F` | 切换搜索模式（精确/模糊） |
 
 ---
 
@@ -120,16 +159,20 @@ cd cmd-finder
 go build -o bin/cmdfinder
 ```
 
-将二进制文件移动到 PATH 中的目录：
-
-```bash
-mv bin/cmdfinder /usr/local/bin/
-```
-
 ### 方式二：直接运行
 
 ```bash
 go run .
+```
+
+### 方式三：全局安装
+
+```bash
+# 安装到 GOPATH
+go install github.com/elliotxx/cmd-finder@latest
+
+# 或将构建好的二进制移动到 PATH
+mv bin/cmdfinder /usr/local/bin/
 ```
 
 ---
@@ -244,7 +287,7 @@ MIT License - 详见 [LICENSE](LICENSE) 文件。
 
 <div align="center">
   <p>
-    <strong>Built with Bubble Tea</strong><br>
+    <strong>Built with ❤️ using Bubble Tea</strong><br>
     <sub>macOS 终端命令搜索工具</sub>
   </p>
 </div>
