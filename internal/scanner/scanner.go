@@ -6,10 +6,57 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync"
 	"time"
 )
+
+// 系统目录黑名单 - 这些目录中的命令将被过滤
+var systemDirs = map[string]bool{
+	"/usr/bin":   true,
+	"/bin":       true,
+	"/usr/sbin":  true,
+	"/sbin":      true,
+	"/usr/local": true, // Linux 系统通常排除
+}
+
+// 用户安装命令的常见目录 - 这些目录中的命令会被保留
+var userDirs = []string{
+	"/usr/local/bin",
+	"/opt/homebrew/bin",  // macOS ARM Homebrew
+	"/opt/local/bin",     // MacPorts
+	"/usr/local/sbin",
+	"$HOME/.local/bin",
+	"$HOME/.nix-profile/bin",
+	"$HOME/.cargo/bin",
+	"$HOME/.go/bin",
+	"$HOME/.npm-global/bin",
+	"$HOME/.rbenv/bin",
+	"$HOME/.pyenv/bin",
+	"$HOME/.env/bin",
+}
+
+// isUserCommandDir 判断目录是否是用户安装命令的目录
+func isUserCommandDir(dir string) bool {
+	// 展开 home 目录
+	homeDir, _ := os.UserHomeDir()
+
+	for _, d := range userDirs {
+		// 展开环境变量
+		expanded := strings.ReplaceAll(d, "$HOME", homeDir)
+		if dir == expanded || dir == d {
+			return true
+		}
+	}
+
+	// 检查是否是用户 home 目录下的 bin 目录
+	if strings.HasPrefix(dir, homeDir) && strings.HasSuffix(dir, "bin") {
+		return true
+	}
+
+	return false
+}
 
 // CommandInfo 存储命令的详细信息
 type CommandInfo struct {
@@ -30,7 +77,33 @@ type ScanResult struct {
 	Errors   []string
 }
 
-// Scan 扫描 PATH 中的所有命令（同步）
+// isSystemDir 判断目录是否在系统黑名单中
+func isSystemDir(dir string) bool {
+	// 先检查通用黑名单
+	if systemDirs[dir] {
+		return true
+	}
+
+	// 根据平台调整
+	if runtime.GOOS == "darwin" {
+		// macOS: 排除 /usr 下的标准目录
+		if strings.HasPrefix(dir, "/usr/bin") ||
+			strings.HasPrefix(dir, "/usr/sbin") ||
+			strings.HasPrefix(dir, "/sbin") {
+			return true
+		}
+	} else if runtime.GOOS == "linux" {
+		// Linux: 额外排除 /usr/local
+		if strings.HasPrefix(dir, "/usr/local/bin") ||
+			strings.HasPrefix(dir, "/usr/local/sbin") {
+			return true
+		}
+	}
+
+	return false
+}
+
+// Scan 扫描 PATH 中的用户命令（过滤系统命令）
 func Scan() (*ScanResult, error) {
 	result := &ScanResult{
 		Commands: make([]CommandInfo, 0),
@@ -62,6 +135,11 @@ func Scan() (*ScanResult, error) {
 
 		// 检查目录是否存在
 		if _, err := os.Stat(dir); os.IsNotExist(err) {
+			continue
+		}
+
+		// 跳过系统目录，只扫描用户目录
+		if isSystemDir(dir) {
 			continue
 		}
 
