@@ -159,10 +159,19 @@ func NewModel() Model {
 	// 从缓存加载主题设置
 	themeMode := ThemeLight
 	if c != nil {
-		theme := c.GetTheme()
-		if theme == "dark" {
+		configuredTheme := c.GetTheme()
+		if configuredTheme == "" || configuredTheme == "auto" {
+			// 自动检测终端主题
+			detectedTheme := styles.DetectThemeFromTerminal()
+			// 检测到暗色主题或无法检测时，默认使用暗色主题
+			// 因为大多数开发者偏好暗色终端
+			if detectedTheme == "dark" || detectedTheme == "unknown" {
+				themeMode = ThemeDark
+			}
+		} else if configuredTheme == "dark" {
 			themeMode = ThemeDark
 		}
+		// configuredTheme == "light" 时保持默认 ThemeLight
 	}
 
 	// 应用主题

@@ -200,3 +200,23 @@ func (c *Cache) GetTheme() string {
 	}
 	return ""
 }
+
+// GetEffectiveTheme 获取实际应用的主题
+// 如果配置为 "auto"，则使用自动检测
+func (c *Cache) GetEffectiveTheme() string {
+	configuredTheme := c.GetTheme()
+
+	// 如果配置了具体主题，直接返回
+	if configuredTheme == "light" || configuredTheme == "dark" {
+		return configuredTheme
+	}
+
+	// 如果配置为 "auto" 或未配置，进行自动检测
+	if configuredTheme == "auto" || configuredTheme == "" {
+		// TODO: 调用 styles.DetectThemeFromTerminal() 进行检测
+		// 目前返回默认暗色主题
+		return "dark"
+	}
+
+	return "dark"
+}

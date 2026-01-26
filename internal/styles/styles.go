@@ -1,10 +1,65 @@
 package styles
 
 import (
+	"os"
+	"strings"
 	"sync"
 
 	"github.com/charmbracelet/lipgloss"
 )
+
+// ThemeMode 主题模式
+type ThemeMode string
+
+const (
+	ThemeLight ThemeMode = "light"
+	ThemeDark  ThemeMode = "dark"
+	ThemeAuto  ThemeMode = "auto"
+)
+
+// DetectThemeFromTerminal 检测终端主题
+// 返回 "light", "dark" 或 "unknown"
+func DetectThemeFromTerminal() string {
+	// 方法 1: COLORFGBG (macOS Terminal, iTerm2)
+	// 格式: "foreground;background" 或 "foreground;background;color_mode"
+	// 颜色值: 0=黑, 7/15=白
+	// 常见模式:
+	//   "15;0" - 亮色前景/深色背景 → 暗色主题
+	//   "0;15" - 深色前景/亮色背景 → 亮色主题
+	//   "0;15;0" - 三值格式，第二个值是背景色
+	if colorfgbg := os.Getenv("COLORFGBG"); colorfgbg != "" {
+		parts := strings.Split(colorfgbg, ";")
+		if len(parts) >= 2 {
+			// 两值格式：取第二个值
+			// 三值格式：也取第二个值（背景色）
+			bg := strings.TrimSpace(parts[1])
+			if bg == "0" || bg == "8" {
+				return "dark"
+			}
+			if bg == "15" || bg == "7" {
+				return "light"
+			}
+		}
+	}
+
+	// 方法 2: Apple Terminal 背景颜色检测
+	if termProgram := os.Getenv("TERM_PROGRAM"); termProgram == "Apple_Terminal" {
+		// macOS Terminal 默认使用系统主题设置
+		// 可以通过读取 plist 获取，但较复杂
+		// 默认返回 unknown，让用户手动选择
+		return "unknown"
+	}
+
+	// 方法 3: iTerm2
+	if termProgram := os.Getenv("TERM_PROGRAM"); termProgram == "iTerm.app" {
+		// iTerm2 也使用 COLORFGBG，如果上面的方法没检测到
+		// 可以尝试通过 AppleScript 查询
+		return "unknown"
+	}
+
+	// 无法检测，返回 unknown
+	return "unknown"
+}
 
 // Theme 主题配置
 type Theme struct {

@@ -633,11 +633,43 @@ func TestThemeMode_SetFromString(t *testing.T) {
 
 // TestUpdate_KeyMsg_CtrlT_TogglesTheme 测试 Ctrl+T 切换主题
 func TestUpdate_KeyMsg_CtrlT_TogglesTheme(t *testing.T) {
-	// 重置为浅色主题
+	// 保存并设置测试环境变量
+	originalColorFgbg := os.Getenv("COLORFGBG")
+	originalTermProgram := os.Getenv("TERM_PROGRAM")
+	defer func() {
+		os.Setenv("COLORFGBG", originalColorFgbg)
+		os.Setenv("TERM_PROGRAM", originalTermProgram)
+	}()
+
+	// 设置 COLORFGBG 模拟亮色终端，确保初始主题是亮色
+	os.Setenv("COLORFGBG", "0;15")
+	os.Setenv("TERM_PROGRAM", "")
+
+	// 创建一个带有亮色主题配置的缓存
+	tmpDir, err := os.MkdirTemp("", "cmdfinder-theme-test-*")
+	if err != nil {
+		t.Fatalf("创建临时目录失败: %v", err)
+	}
+	defer os.RemoveAll(tmpDir)
+
+	cache.SetTestCacheDir(tmpDir)
+	defer cache.ResetTestCacheDir()
+
+	// 创建缓存并保存亮色主题
+	c, err := cache.NewCache()
+	if err != nil {
+		t.Fatalf("创建缓存失败: %v", err)
+	}
+	// 保存亮色主题配置
+	c.SaveTheme("light")
+
+	// 重置样式为亮色，确保测试从已知状态开始
 	styles.SetTheme("light")
+
+	// 重新创建模型，这次会读取缓存中的亮色主题配置
 	model := NewModel()
 
-	// 初始应该是浅色主题
+	// 验证初始是亮色主题
 	if model.themeMode != ThemeLight {
 		t.Errorf("expected initial theme to be ThemeLight, got %v", model.themeMode)
 	}
