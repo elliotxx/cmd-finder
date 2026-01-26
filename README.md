@@ -31,6 +31,10 @@
     ◆ <a href="#安装">安装</a>
     ◆ <a href="#架构">架构</a>
   </p>
+
+  <p>
+    <strong>English</strong> | <strong>中文</strong>
+  </p>
 </div>
 
 ---
